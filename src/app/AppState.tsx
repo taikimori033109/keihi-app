@@ -11,7 +11,8 @@ import type { Repository } from '@/data/repository'
 import { exportJson, importJson } from '@/data/transfer'
 import { approve, FlowError, isEditable, returnToApplicant, submit, withdraw } from '@/domain/approval'
 import type { Expense, ExpenseInput } from '@/domain/expense'
-import type { Employee } from '@/domain/types'
+import type { CompanySettings, Employee } from '@/domain/types'
+import { canEditSettings, validateSettings } from '@/domain/settings'
 import { fixSession, loadSession, saveSession, type Session } from './session'
 
 interface AppState {
@@ -34,6 +35,8 @@ interface AppState {
   /** 添付ファイルを保存し、ID を返す(申請にはまだ付けない。下書きの保存で付く) */
   addFile(file: Omit<StoredFile, 'id' | 'companyId'>): Promise<string>
   getFiles(ids: readonly string[]): Promise<StoredFile[]>
+  /** 会社の設定を変える(管理者だけ) */
+  updateSettings(settings: CompanySettings): Promise<void>
 }
 
 const Ctx = createContext<AppState | null>(null)
@@ -181,6 +184,17 @@ export function AppStateProvider({ repo, children }: { repo: Repository; childre
         return id
       },
       getFiles: async (ids) => (await repo.getFiles(ids)).filter((f) => f.companyId === session.companyId),
+      updateSettings: async (next) => {
+        const cur = latest.current
+        if (!cur) return
+        const actor = cur.data.employees.find((e) => e.id === cur.session.employeeId)
+        if (!actor || !canEditSettings(actor, cur.session.companyId)) throw new FlowError('会社の設定を変えられるのは管理者だけです')
+        const errors = validateSettings(next)
+        if (errors.length > 0) throw new FlowError(errors[0].message)
+        const nextData = { ...cur.data, companies: cur.data.companies.map((c) => (c.id === cur.session.companyId ? { ...c, settings: { ...next } } : c)) }
+        await repo.save(nextData)
+        commit({ ...cur, data: nextData })
+      },
     }
   }, [state, repo, setSession, replaceData, updateExpense, commit])
 

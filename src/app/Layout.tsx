@@ -40,6 +40,7 @@ export default function Layout() {
           <NavLink to="/approvals" className={navClass}>
             承認{turns > 0 && <span aria-label={`あなたの番 ${turns} 件`} className="ml-1.5 rounded-full bg-sky-600 px-1.5 py-0.5 text-xs text-white">{turns}</span>}
           </NavLink>
+          {me.isAdmin && <NavLink to="/settings" className={navClass}>会社の設定</NavLink>}
           <NavLink to="/data" className={navClass}>データ</NavLink>
         </nav>
       </header>
