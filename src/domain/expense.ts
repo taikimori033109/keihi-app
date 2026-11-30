@@ -1,7 +1,9 @@
 // ============================================================
 // 立替経費(社員が立て替えて払った経費の精算)の型と、経費の種類
+//   1 つの申請(件名)に、領収書 1 枚ぶんずつの明細を複数入れる。承認経路は合計金額で決まる
 // ============================================================
-import type { TaxCategory } from './invoice'
+import { deductionOf, INVOICE_NUMBER_PATTERN, type Deduction, type TaxCategory } from './invoice'
+import type { CompanySettings } from './types'
 
 export type ExpenseCategoryId = 'train' | 'taxi' | 'meeting' | 'entertainment' | 'supplies' | 'communication' | 'books' | 'other'
 
@@ -73,17 +75,16 @@ export interface HistoryEntry {
   stepKind: ApprovalStepKind | null
 }
 
-export interface Expense {
+/** 明細(領収書 1 枚ぶんの支払い) */
+export interface ExpenseLine {
   id: string
-  companyId: string
-  applicantId: string
   /** 支払った日(YYYY-MM-DD) */
   date: string
   category: ExpenseCategoryId
   /** 支払先(店・会社の名前) */
   payee: string
-  /** 何のための支払いか */
-  purpose: string
+  /** 内容の補足(区間・品名など。空でもよい) */
+  memo: string
   /** 税込金額(円) */
   amount: number
   taxCategory: TaxCategory
@@ -91,6 +92,15 @@ export interface Expense {
   invoiceNumber: string | null
   /** 領収書の画像の ID(保存先の files に入っている) */
   receiptIds: string[]
+}
+
+export interface Expense {
+  id: string
+  companyId: string
+  applicantId: string
+  /** 何のための支払いか(申請の件名) */
+  title: string
+  lines: ExpenseLine[]
   status: ExpenseStatus
   /** 申請したときに決めた承認の段(あとで組織が変わっても変えない) */
   route: ApprovalStep[]
@@ -101,22 +111,53 @@ export interface Expense {
   updatedAt: string
 }
 
-/** 申請者が入力する欄 */
-export type ExpenseInput = Pick<Expense, 'date' | 'category' | 'payee' | 'purpose' | 'amount' | 'taxCategory' | 'invoiceNumber' | 'receiptIds'>
+/** 1 つの申請に入れられる明細の数 */
+export const MAX_LINES = 30
 
-export interface InputError { field: keyof ExpenseInput; message: string }
+/** 申請者が入力する欄 */
+export type ExpenseInput = Pick<Expense, 'title' | 'lines'>
+
+/** 合計金額(承認経路はこの金額で決まる) */
+export const expenseTotal = (x: Pick<Expense, 'lines'>): number => x.lines.reduce((sum, l) => sum + l.amount, 0)
+
+/** すべての明細の領収書の ID */
+export const expenseReceiptIds = (x: Pick<Expense, 'lines'>): string[] => x.lines.flatMap((l) => l.receiptIds)
+
+/** 支払った日の範囲(最初と最後)。明細が無ければ null */
+export function expenseDateRange(x: Pick<Expense, 'lines'>): { from: string; to: string } | null {
+  const dates = x.lines.map((l) => l.date).filter((d) => d !== '').sort()
+  return dates.length === 0 ? null : { from: dates[0], to: dates[dates.length - 1] }
+}
+
+/** 明細ごとの控除と、その合計 */
+export function expenseDeduction(x: Pick<Expense, 'lines'>, settings: CompanySettings): { lines: Deduction[]; tax: number; deductible: number } {
+  const lines = x.lines.map((l) => deductionOf({
+    date: l.date, amount: l.amount, taxCategory: l.taxCategory, invoiceNumber: l.invoiceNumber,
+    isPublicTransport: categoryOf(l.category).isPublicTransport, smallAmountSpecial: settings.smallAmountSpecial,
+  }))
+  return { lines, tax: lines.reduce((s, d) => s + d.tax, 0), deductible: lines.reduce((s, d) => s + d.deductible, 0) }
+}
+
+export type LineField = 'date' | 'payee' | 'amount' | 'invoiceNumber'
+
+/** 入力の誤り。line が null なら申請全体(件名・明細の数・合計)の誤り */
+export interface InputError { line: number | null; field: LineField | 'title' | 'lines'; message: string }
 
 /** 入力の確認(申請するとき)。問題が無ければ空の配列 */
 export function validateExpenseInput(input: ExpenseInput, today: string): InputError[] {
   const errors: InputError[] = []
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) errors.push({ field: 'date', message: '支払った日を入れてください' })
-  else if (input.date > today) errors.push({ field: 'date', message: '支払った日に未来の日は入れられません' })
-  if (!input.payee.trim()) errors.push({ field: 'payee', message: '支払先を入れてください' })
-  if (!input.purpose.trim()) errors.push({ field: 'purpose', message: '目的を入れてください' })
-  if (!Number.isInteger(input.amount) || input.amount <= 0) errors.push({ field: 'amount', message: '金額は 1 円以上の整数で入れてください' })
-  else if (input.amount > 10_000_000) errors.push({ field: 'amount', message: '金額が大きすぎます(1,000 万円まで)' })
-  if (input.invoiceNumber !== null && !/^T\d{13}$/.test(input.invoiceNumber)) {
-    errors.push({ field: 'invoiceNumber', message: '登録番号は T と 13 桁の数字です' })
-  }
+  if (!input.title.trim()) errors.push({ line: null, field: 'title', message: '目的(件名)を入れてください' })
+  if (input.lines.length === 0) errors.push({ line: null, field: 'lines', message: '明細を 1 件以上入れてください' })
+  if (input.lines.length > MAX_LINES) errors.push({ line: null, field: 'lines', message: `明細は ${MAX_LINES} 件までです` })
+  input.lines.forEach((l, i) => {
+    const err = (field: LineField, message: string) => errors.push({ line: i, field, message: `明細 ${i + 1}: ${message}` })
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(l.date)) err('date', '支払った日を入れてください')
+    else if (l.date > today) err('date', '支払った日に未来の日は入れられません')
+    if (!l.payee.trim()) err('payee', '支払先を入れてください')
+    if (!Number.isInteger(l.amount) || l.amount <= 0) err('amount', '金額は 1 円以上の整数で入れてください')
+    else if (l.amount > 10_000_000) err('amount', '金額が大きすぎます(1,000 万円まで)')
+    if (l.invoiceNumber !== null && !INVOICE_NUMBER_PATTERN.test(l.invoiceNumber)) err('invoiceNumber', '登録番号は T と 13 桁の数字です')
+  })
+  if (errors.length === 0 && expenseTotal(input) > 10_000_000) errors.push({ line: null, field: 'lines', message: '合計が大きすぎます(1,000 万円まで)' })
   return errors
 }

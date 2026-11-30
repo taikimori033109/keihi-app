@@ -1,6 +1,6 @@
 // ============================================================
 // 立替経費の承認経路と、申請・承認・差し戻し・取り下げ
-//   承認経路: 上長 →(金額が会社の設定以上なら)上長の上長 → 経理
+//   承認経路: 上長 →(合計金額が会社の設定以上なら)上長の上長 → 経理
 //     ・上長がいない人(社長など)は、上長の段を飛ばす
 //     ・自分は自分の上長・上長の上長の段に入らない。同じ人が続くときは 1 段にまとめる
 //     ・経理の段は、申請者以外の経理の担当が承認する。会社に経理が申請者しかいないときだけ、申請者が自分で確認する
@@ -8,7 +8,7 @@
 //   状態を変える関数はどれも、新しい Expense を返す(引数は変えない)。してはいけない操作は FlowError
 // ============================================================
 import type { CompanySettings, Employee } from './types'
-import { validateExpenseInput, type ApprovalStep, type Expense, type HistoryAction, type HistoryEntry } from './expense'
+import { expenseTotal, validateExpenseInput, type ApprovalStep, type Expense, type HistoryAction, type HistoryEntry } from './expense'
 
 export class FlowError extends Error {
   constructor(message: string) {
@@ -73,7 +73,7 @@ export function submit(expense: Expense, actor: Employee, employees: readonly Em
   return {
     ...expense,
     status: 'pending',
-    route: buildRoute(actor, employees, expense.amount, settings),
+    route: buildRoute(actor, employees, expenseTotal(expense), settings),
     currentStep: 0,
     history: [...expense.history, entry('submit', actor, now, '', null)],
     updatedAt: now.toISOString(),

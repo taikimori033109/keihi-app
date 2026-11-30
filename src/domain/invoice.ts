@@ -29,9 +29,12 @@ export function normalizeInvoiceNumber(raw: string): string {
   return raw.normalize('NFKC').replace(/[\s-]/g, '').replace(/^t/, 'T')
 }
 
+/** 整えたあとの登録番号の形(T + 13 桁の数字) */
+export const INVOICE_NUMBER_PATTERN = /^T\d{13}$/
+
 /** 登録番号の形(T + 13 桁の数字)か。国税庁の公表サイトでの実在の確認はしない(サーバーを持たないため) */
 export function isValidInvoiceNumber(raw: string): boolean {
-  return /^T\d{13}$/.test(normalizeInvoiceNumber(raw))
+  return INVOICE_NUMBER_PATTERN.test(normalizeInvoiceNumber(raw))
 }
 
 /**
@@ -112,3 +115,6 @@ export function deductionOf(input: DeductionInput): Deduction {
   const percent = transitionalPercent(input.date)
   return percent > 0 ? result('transitional', percent) : result('none', 0)
 }
+
+/** 控除の根拠と割合の短い表示(例: 経過措置 70%) */
+export const deductionLabel = (d: Deduction): string => d.basis === 'notTaxable' ? DEDUCTION_BASIS_LABEL[d.basis] : `${DEDUCTION_BASIS_LABEL[d.basis]} ${d.percent}%`

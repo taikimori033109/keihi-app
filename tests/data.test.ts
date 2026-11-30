@@ -8,13 +8,27 @@ import { exportJson, importJson } from '@/data/transfer'
 import { seedData, seedFiles } from '@/data/seed'
 import { companyView, inCompany } from '@/data/scope'
 import { DEFAULT_COMPANY_SETTINGS, rolesOf } from '@/domain/types'
+import { expenseReceiptIds } from '@/domain/expense'
 import type { StoredFile } from '@/data/schema'
 
 describe('migrate(版の変換)', () => {
   it('今の版のデータはそのまま通る', () => {
     expect(migrate(seedData())).toEqual(seedData())
   })
-  it('版 1 は、会社に既定の設定を入れ、立替経費を空で足して版 2 にする', () => {
+  it('版 2 の立替経費は、中身を明細 1 件にし、目的を件名にする(ほかの値は残す)', () => {
+    const v2x = {
+      id: 'x1', companyId: 'c1', applicantId: 'e1', date: '2026-11-01', category: 'train', payee: '架空鉄道', purpose: '訪問',
+      amount: 500, taxCategory: 'standard10', invoiceNumber: null, receiptIds: ['f1'], status: 'pending',
+      route: [{ kind: 'accounting', approverId: null }], currentStep: 0, history: [], createdAt: 'a', updatedAt: 'b',
+    }
+    const v2 = { version: 2, companies: [{ id: 'c1', name: '会社', settings: DEFAULT_COMPANY_SETTINGS }], employees: [], expenses: [v2x] }
+    expect(migrate(v2).expenses).toEqual([{
+      id: 'x1', companyId: 'c1', applicantId: 'e1', title: '訪問', status: 'pending',
+      route: [{ kind: 'accounting', approverId: null }], currentStep: 0, history: [], createdAt: 'a', updatedAt: 'b',
+      lines: [{ id: 'x1-1', date: '2026-11-01', category: 'train', payee: '架空鉄道', memo: '', amount: 500, taxCategory: 'standard10', invoiceNumber: null, receiptIds: ['f1'] }],
+    }])
+  })
+  it('版 1 は、会社に既定の設定を入れ、立替経費を空で足して今の版にする', () => {
     const v1 = { version: 1, companies: [{ id: 'c1', name: '会社' }], employees: [] }
     expect(migrate(v1)).toEqual({
       version: DATA_VERSION,
@@ -98,7 +112,7 @@ describe('初期データ', () => {
       expect(sameCompany(x.applicantId), x.id).toBe(true)
       expect(x.route.every((s) => sameCompany(s.approverId)), x.id).toBe(true)
       expect(x.history.every((h) => sameCompany(h.actorId)), x.id).toBe(true)
-      for (const r of x.receiptIds) expect(files.find((f) => f.id === r)?.companyId, `${x.id} ${r}`).toBe(x.companyId)
+      for (const r of expenseReceiptIds(x)) expect(files.find((f) => f.id === r)?.companyId, `${x.id} ${r}`).toBe(x.companyId)
     }
   })
   it('立替経費は、下書き・承認待ち・差し戻し・承認済みがそろっている', () => {

@@ -3,7 +3,7 @@
 // ============================================================
 import { describe, expect, it } from 'vitest'
 import { approve, buildRoute, FlowError, isEditable, isMyTurn, isSelfCheck, returnToApplicant, submit, withdraw } from '@/domain/approval'
-import { validateExpenseInput, type Expense } from '@/domain/expense'
+import { expenseDateRange, expenseDeduction, expenseReceiptIds, expenseTotal, MAX_LINES, validateExpenseInput, type Expense, type ExpenseLine } from '@/domain/expense'
 import type { CompanySettings, Employee } from '@/domain/types'
 import { seedData } from '@/data/seed'
 
@@ -12,10 +12,14 @@ const byId = (id: string): Employee => employees.find((e) => e.id === id)!
 const settings: CompanySettings = { upperApprovalThreshold: 50_000, smallAmountSpecial: true }
 const now = new Date('2026-11-30T10:00:00+09:00')
 
+const line = (amount: number, over: Partial<ExpenseLine> = {}): ExpenseLine => ({
+  id: `l-${amount}`, date: '2026-11-28', category: 'meeting', payee: '喫茶ダミー', memo: '', amount, taxCategory: 'standard10',
+  invoiceNumber: null, receiptIds: [], ...over,
+})
+
 const draft = (applicantId: string, amount = 3_000, over: Partial<Expense> = {}): Expense => ({
-  id: 'x-1', companyId: byId(applicantId).companyId, applicantId,
-  date: '2026-11-28', category: 'meeting', payee: '喫茶ダミー', purpose: '打ち合わせ', amount, taxCategory: 'standard10',
-  invoiceNumber: null, receiptIds: [], status: 'draft', route: [], currentStep: 0, history: [],
+  id: 'x-1', companyId: byId(applicantId).companyId, applicantId, title: '打ち合わせ', lines: [line(amount)],
+  status: 'draft', route: [], currentStep: 0, history: [],
   createdAt: now.toISOString(), updatedAt: now.toISOString(), ...over,
 })
 
@@ -110,7 +114,7 @@ describe('差し戻し・取り下げ', () => {
     expect(x.status).toBe('returned')
     expect(isEditable(x)).toBe(true)
     expect(x.history.at(-1)).toMatchObject({ action: 'return', stepKind: 'upperManager', comment: '領収書が読めません' })
-    x = submit({ ...x, amount: 40_000 }, byId('e-m-sales-1'), employees, settings, now)
+    x = submit({ ...x, lines: [line(40_000)] }, byId('e-m-sales-1'), employees, settings, now)
     expect(x.currentStep).toBe(0)
     expect(x.route.map((s) => s.kind)).toEqual(['manager', 'accounting']) // 金額を直したので経路も変わる
   })
@@ -134,18 +138,52 @@ describe('差し戻し・取り下げ', () => {
   })
 })
 
+describe('明細', () => {
+  it('承認経路は合計金額で決まる(1 件ずつは小さくても、合計が設定以上なら上長の上長が入る)', () => {
+    const x = submit(draft('e-m-sales-1', 0, { lines: [line(30_000), line(20_000, { id: 'l-2' })] }), byId('e-m-sales-1'), employees, settings, now)
+    expect(expenseTotal(x)).toBe(50_000)
+    expect(x.route.map((s) => s.kind)).toEqual(['manager', 'upperManager', 'accounting'])
+  })
+  it('支払った日の範囲・領収書の ID をまとめる', () => {
+    const x = draft('e-m-sales-1', 0, { lines: [line(1, { date: '2026-11-20', receiptIds: ['a'] }), line(2, { date: '2026-11-03', receiptIds: ['b', 'c'] })] })
+    expect(expenseDateRange(x)).toEqual({ from: '2026-11-03', to: '2026-11-20' })
+    expect(expenseReceiptIds(x)).toEqual(['a', 'b', 'c'])
+    expect(expenseDateRange({ lines: [] })).toBeNull()
+  })
+  it('控除は明細ごとに出して足す(登録番号あり 100% + 無し 70%)。電車は種類で公共交通機関になる', () => {
+    const d = expenseDeduction({ lines: [
+      line(11_000, { invoiceNumber: 'T0000000000017' }),
+      line(11_000, { id: 'l-2' }),
+      line(1_100, { id: 'l-3', category: 'train' }),
+    ] }, { ...settings, smallAmountSpecial: false })
+    expect(d.lines.map((l) => l.basis)).toEqual(['qualified', 'transitional', 'publicTransport'])
+    expect(d.tax).toBe(2_100)
+    expect(d.deductible).toBe(1_000 + 700 + 100)
+  })
+})
+
 describe('入力の確認', () => {
   const ok = draft('e-m-sales-1')
   it('問題が無ければ空', () => {
     expect(validateExpenseInput(ok, '2026-11-30')).toEqual([])
   })
-  it('未来の日・空の支払先と目的・小数や 0 円・大きすぎる金額・形の違う登録番号', () => {
-    const fields = (over: Partial<Expense>) => validateExpenseInput({ ...ok, ...over }, '2026-11-30').map((e) => e.field)
-    expect(fields({ date: '2026-12-01' })).toEqual(['date'])
-    expect(fields({ date: '' })).toEqual(['date'])
-    expect(fields({ payee: ' ', purpose: '' })).toEqual(['payee', 'purpose'])
-    expect(fields({ amount: 1.5 })).toEqual(['amount'])
-    expect(fields({ amount: 10_000_001 })).toEqual(['amount'])
-    expect(fields({ invoiceNumber: 'T123' })).toEqual(['invoiceNumber'])
+  it('件名が空・明細が無い・明細が多すぎる・合計が大きすぎる', () => {
+    const errs = (over: Partial<Expense>) => validateExpenseInput({ ...ok, ...over }, '2026-11-30').map((e) => [e.line, e.field])
+    expect(errs({ title: ' ' })).toEqual([[null, 'title']])
+    expect(errs({ lines: [] })).toEqual([[null, 'lines']])
+    expect(errs({ lines: Array.from({ length: MAX_LINES + 1 }, (_, i) => line(1, { id: `l${i}` })) })).toEqual([[null, 'lines']])
+    expect(errs({ lines: [line(6_000_000), line(5_000_000, { id: 'l-2' })] })).toEqual([[null, 'lines']])
+  })
+  it('明細ごと: 未来の日・空の支払先・小数や 0 円・大きすぎる金額・形の違う登録番号。何件目かと、文に明細の番号が付く', () => {
+    const errs = (over: Partial<ExpenseLine>) => validateExpenseInput({ ...ok, lines: [line(100), line(100, { id: 'l-2', ...over })] }, '2026-11-30')
+    const fields = (over: Partial<ExpenseLine>) => errs(over).map((e) => [e.line, e.field])
+    expect(fields({ date: '2026-12-01' })).toEqual([[1, 'date']])
+    expect(fields({ date: '' })).toEqual([[1, 'date']])
+    expect(fields({ payee: ' ' })).toEqual([[1, 'payee']])
+    expect(fields({ amount: 1.5 })).toEqual([[1, 'amount']])
+    expect(fields({ amount: 0 })).toEqual([[1, 'amount']])
+    expect(fields({ amount: 10_000_001 })).toEqual([[1, 'amount']])
+    expect(fields({ invoiceNumber: 'T123' })).toEqual([[1, 'invoiceNumber']])
+    expect(errs({ payee: '' })[0].message).toBe('明細 2: 支払先を入れてください')
   })
 })

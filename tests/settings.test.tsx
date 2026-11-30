@@ -2,7 +2,7 @@
 // 会社の設定: 管理者だけが変えられる・変えた金額が承認経路に効く
 // ============================================================
 import { afterEach, describe, expect, it } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import App from '@/App'
 import { AppStateProvider } from '@/app/AppState'
 import { createMemoryRepository } from '@/data/repository'
@@ -45,8 +45,8 @@ describe('会社の設定の画面', () => {
     // 部員が 1 万円の申請を入力すると、上長の上長が経路に入る
     fireEvent.change(screen.getByLabelText('操作する人'), { target: { value: 'e-m-sales-1' } })
     window.location.hash = '#/expenses/new'
-    fireEvent.change(await screen.findByLabelText('金額(税込)'), { target: { value: '10000' } })
-    expect(await screen.findByText('10,000 円以上は、上長の上長の承認も要ります。')).toBeTruthy()
+    fireEvent.change(within(await screen.findByRole('group', { name: '明細 1' })).getByLabelText('金額(税込)'), { target: { value: '10000' } })
+    expect(await screen.findByText('合計が 10,000 円以上なら、上長の上長の承認も要ります。')).toBeTruthy()
     expect(screen.getByRole('list', { name: '承認経路' }).textContent).toContain('上長の上長')
   })
 

@@ -10,7 +10,7 @@ import { seedData, seedFiles } from '@/data/seed'
 import type { Repository } from '@/data/repository'
 import { exportJson, importJson } from '@/data/transfer'
 import { approve, FlowError, isEditable, returnToApplicant, submit, withdraw } from '@/domain/approval'
-import type { Expense, ExpenseInput } from '@/domain/expense'
+import { expenseReceiptIds, type Expense, type ExpenseInput } from '@/domain/expense'
 import type { CompanySettings, Employee } from '@/domain/types'
 import { canEditSettings, validateSettings } from '@/domain/settings'
 import { fixSession, loadSession, saveSession, type Session } from './session'
@@ -32,6 +32,8 @@ interface AppState {
   approveExpense(id: string, comment: string): Promise<void>
   returnExpense(id: string, comment: string): Promise<void>
   withdrawExpense(id: string): Promise<void>
+  /** 新しい明細の ID */
+  newLineId(): string
   /** 添付ファイルを保存し、ID を返す(申請にはまだ付けない。下書きの保存で付く) */
   addFile(file: Omit<StoredFile, 'id' | 'companyId'>): Promise<string>
   getFiles(ids: readonly string[]): Promise<StoredFile[]>
@@ -51,7 +53,7 @@ type Loaded = { data: AppData; session: Session; notice: string | null }
 
 /** どの申請からも使われていないファイルを消す(添付したあと保存せずに離れたときなど) */
 async function removeUnusedFiles(repo: Repository, data: AppData): Promise<void> {
-  const used = new Set(data.expenses.flatMap((x) => x.receiptIds))
+  const used = new Set(data.expenses.flatMap(expenseReceiptIds))
   const unused = (await repo.allFiles()).filter((f) => !used.has(f.id)).map((f) => f.id)
   if (unused.length > 0) await repo.deleteFiles(unused)
 }
@@ -146,7 +148,7 @@ export function AppStateProvider({ repo, children }: { repo: Repository; childre
         const now = new Date().toISOString()
         if (id === null) {
           const created: Expense = {
-            id: newId('x'), companyId: session.companyId, applicantId: me.id, ...input,
+            id: newId('x'), companyId: session.companyId, applicantId: me.id, title: input.title, lines: input.lines,
             status: 'draft', route: [], currentStep: 0, history: [], createdAt: now, updatedAt: now,
           }
           const nextData = { ...cur.data, expenses: [...cur.data.expenses, created] }
@@ -158,8 +160,9 @@ export function AppStateProvider({ repo, children }: { repo: Repository; childre
         await updateExpense(id, (x, { me: actor }) => {
           if (x.applicantId !== actor.id) throw new FlowError('直せるのは申請者本人だけです')
           if (!isEditable(x)) throw new FlowError('下書き・差し戻しの申請だけ直せます')
-          removed = x.receiptIds.filter((r) => !input.receiptIds.includes(r))
-          return { ...x, ...input, updatedAt: now }
+          const kept = new Set(expenseReceiptIds(input))
+          removed = expenseReceiptIds(x).filter((r) => !kept.has(r))
+          return { ...x, title: input.title, lines: input.lines, updatedAt: now }
         })
         if (removed.length > 0) await repo.deleteFiles(removed)
         return id
@@ -171,13 +174,14 @@ export function AppStateProvider({ repo, children }: { repo: Repository; childre
         if (!target || target.applicantId !== cur.session.employeeId || target.status !== 'draft') throw new FlowError('消せるのは自分の下書きだけです')
         const nextData = { ...cur.data, expenses: cur.data.expenses.filter((x) => x.id !== id) }
         await repo.save(nextData)
-        await repo.deleteFiles(target.receiptIds)
+        await repo.deleteFiles(expenseReceiptIds(target))
         commit({ ...cur, data: nextData })
       },
       submitExpense: (id) => updateExpense(id, (x, c) => submit(x, c.me, c.view.employees, settings(), c.now)),
       approveExpense: (id, comment) => updateExpense(id, (x, c) => approve(x, c.me, c.view.employees, c.now, comment)),
       returnExpense: (id, comment) => updateExpense(id, (x, c) => returnToApplicant(x, c.me, c.view.employees, c.now, comment)),
       withdrawExpense: (id) => updateExpense(id, (x, c) => withdraw(x, c.me, c.now)),
+      newLineId: () => newId('l'),
       addFile: async (file) => {
         const id = newId('f')
         await repo.putFile({ ...file, id, companyId: session.companyId })

@@ -12,8 +12,28 @@ import { useFiles } from '@/components/receipt-file'
 import { dateTime, yen, ymd } from '@/components/format'
 import { Button, Card, Notice, StatusBadge } from '@/components/ui'
 import { buildRoute, isEditable, isMyTurn, isSelfCheck } from '@/domain/approval'
-import { APPROVAL_STEP_LABEL, categoryOf, HISTORY_ACTION_LABEL } from '@/domain/expense'
-import { TAX_CATEGORY_LABEL } from '@/domain/invoice'
+import { APPROVAL_STEP_LABEL, categoryOf, expenseDeduction, expenseTotal, HISTORY_ACTION_LABEL, type ExpenseLine } from '@/domain/expense'
+import { deductionLabel, TAX_CATEGORY_LABEL, type Deduction } from '@/domain/invoice'
+
+function LineView({ index, line, deduction }: { index: number; line: ExpenseLine; deduction: Deduction }) {
+  const files = useFiles(line.receiptIds)
+  return (
+    <li className="rounded-md border border-slate-200 p-4" aria-label={`明細 ${index + 1}`}>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <p className="font-medium text-slate-900">{index + 1}. {line.payee}<span className="ml-2 text-sm font-normal text-slate-500">{categoryOf(line.category).label}</span></p>
+        <p className="font-medium tabular-nums">{yen(line.amount)}</p>
+      </div>
+      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
+        <dt className="text-slate-500">支払った日</dt><dd>{ymd(line.date)}</dd>
+        {line.memo && <><dt className="text-slate-500">内容</dt><dd>{line.memo}</dd></>}
+        <dt className="text-slate-500">税区分</dt><dd>{TAX_CATEGORY_LABEL[line.taxCategory]}</dd>
+        <dt className="text-slate-500">登録番号</dt><dd>{line.invoiceNumber ?? 'なし'}</dd>
+        <dt className="text-slate-500">控除</dt><dd>{deductionLabel(deduction)}(控除できる税額 {yen(deduction.deductible)})</dd>
+      </dl>
+      <div className="mt-3"><ReceiptThumbs files={files} /></div>
+    </li>
+  )
+}
 
 export default function ExpenseDetailPage() {
   const { id } = useParams()
@@ -21,7 +41,6 @@ export default function ExpenseDetailPage() {
   const navigate = useNavigate()
   const { view, me, submitExpense, approveExpense, returnExpense, withdrawExpense, deleteDraft } = useApp()
   const x = view.expenses.find((e) => e.id === id)
-  const files = useFiles(x?.receiptIds ?? [])
   const [comment, setComment] = useState('')
   const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(
     () => (location.state as { flash?: string } | null)?.flash ? { kind: 'ok', text: (location.state as { flash: string }).flash } : null,
@@ -32,10 +51,11 @@ export default function ExpenseDetailPage() {
 
   const nameOf = (eid: string) => view.employees.find((e) => e.id === eid)?.name ?? '(不明)'
   const settings = view.company!.settings
+  const deduction = expenseDeduction(x, settings)
   const mine = x.applicantId === me.id
   const myTurn = isMyTurn(x, me, view.employees)
   // 下書き・差し戻しは、いま申請したらこうなる経路を見せる
-  const route = x.status === 'draft' ? buildRoute(view.employees.find((e) => e.id === x.applicantId) ?? me, view.employees, x.amount, settings) : x.route
+  const route = x.status === 'draft' ? buildRoute(view.employees.find((e) => e.id === x.applicantId) ?? me, view.employees, expenseTotal(x), settings) : x.route
 
   const run = async (fn: () => Promise<void>, ok: string) => {
     setBusy(true)
@@ -64,7 +84,7 @@ export default function ExpenseDetailPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-xl font-bold text-slate-900">{x.payee || '(支払先なし)'}</h1>
+        <h1 className="text-xl font-bold text-slate-900">{x.title || '(件名なし)'}</h1>
         <StatusBadge status={x.status} />
       </div>
       {message && <Notice kind={message.kind}>{message.text}</Notice>}
@@ -95,23 +115,14 @@ export default function ExpenseDetailPage() {
       )}
 
       <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
-        <Card title="中身">
-          <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
-            <dt className="text-slate-500">申請者</dt><dd>{nameOf(x.applicantId)}</dd>
-            <dt className="text-slate-500">支払った日</dt><dd>{ymd(x.date)}</dd>
-            <dt className="text-slate-500">種類</dt><dd>{categoryOf(x.category).label}</dd>
-            <dt className="text-slate-500">目的</dt><dd>{x.purpose}</dd>
-            <dt className="text-slate-500">金額(税込)</dt><dd className="font-medium tabular-nums">{yen(x.amount)}</dd>
-            <dt className="text-slate-500">税区分</dt><dd>{TAX_CATEGORY_LABEL[x.taxCategory]}</dd>
-            <dt className="text-slate-500">登録番号</dt><dd>{x.invoiceNumber ?? 'なし'}</dd>
-          </dl>
-          <div className="mt-4">
-            <p className="mb-2 text-sm font-medium text-slate-700">領収書</p>
-            <ReceiptThumbs files={files} />
-          </div>
+        <Card title={`明細(${x.lines.length} 件)`}>
+          <p className="mb-3 text-sm text-slate-600">申請者: {nameOf(x.applicantId)}</p>
+          <ol className="space-y-4">
+            {x.lines.map((l, i) => <LineView key={l.id} index={i} line={l} deduction={deduction.lines[i]} />)}
+          </ol>
         </Card>
         <div className="space-y-4">
-          <Card title="控除の見込み"><DeductionSummary input={x} settings={settings} /></Card>
+          <Card title="合計と控除の見込み"><DeductionSummary lines={x.lines} settings={settings} /></Card>
           <Card title="承認経路"><RouteView route={route} expense={x} employees={view.employees} /></Card>
         </div>
       </div>

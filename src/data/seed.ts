@@ -6,7 +6,7 @@
 //   登録番号は 0 で始まるダミー(実在の番号は先頭が 1〜9 なので、実在の事業者と重ならない)
 // ============================================================
 import { approve, returnToApplicant, submit } from '@/domain/approval'
-import type { Expense, ExpenseInput } from '@/domain/expense'
+import type { Expense, ExpenseLine } from '@/domain/expense'
 import { DEFAULT_COMPANY_SETTINGS, type Company, type Employee } from '@/domain/types'
 import { DATA_VERSION, type AppData, type StoredFile } from './schema'
 
@@ -48,47 +48,67 @@ function receiptSvg(payee: string, amount: number, date: string, invoiceNumber: 
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
 }
 
+type SeedLine = Omit<ExpenseLine, 'id' | 'receiptIds' | 'memo'> & { memo?: string; withReceipt: boolean }
+
 interface SeedExpense {
   id: string
   applicantId: string
-  input: Omit<ExpenseInput, 'receiptIds'>
-  withReceipt: boolean
+  title: string
+  lines: SeedLine[]
   /** 申請のあとの操作(承認する人・差し戻す人と理由)。undefined なら下書きのまま */
   steps?: ({ approve: string; comment?: string } | { return: string; comment: string })[]
 }
 
 const SEED_EXPENSES: SeedExpense[] = [
   {
-    id: 'x-m-001', applicantId: 'e-m-sales-1', withReceipt: false, steps: [],
-    input: { date: '2026-11-25', category: 'train', payee: '架空鉄道', purpose: '取引先訪問(往復)', amount: 1_340, taxCategory: 'standard10', invoiceNumber: null },
+    id: 'x-m-001', applicantId: 'e-m-sales-1', title: '取引先訪問(横浜)', steps: [],
+    lines: [
+      { date: '2026-11-25', category: 'train', payee: '架空鉄道', memo: '東京〜横浜 往復', amount: 1_340, taxCategory: 'standard10', invoiceNumber: null, withReceipt: false },
+      { date: '2026-11-25', category: 'taxi', payee: 'サンプル交通', memo: '横浜駅〜取引先', amount: 1_800, taxCategory: 'standard10', invoiceNumber: 'T0000000000041', withReceipt: true },
+    ],
   },
   {
-    id: 'x-m-002', applicantId: 'e-m-sales-1', withReceipt: true, steps: [{ approve: 'e-m-sales-mgr', comment: '大口の取引先なので了承します' }],
-    input: { date: '2026-11-20', category: 'entertainment', payee: 'レストラン見本亭', purpose: '取引先との会食(4 名)', amount: 68_200, taxCategory: 'standard10', invoiceNumber: 'T0000000000017' },
+    id: 'x-m-002', applicantId: 'e-m-sales-1', title: '取引先との会食(4 名)', steps: [{ approve: 'e-m-sales-mgr', comment: '大口の取引先なので了承します' }],
+    lines: [
+      { date: '2026-11-20', category: 'entertainment', payee: 'レストラン見本亭', amount: 68_200, taxCategory: 'standard10', invoiceNumber: 'T0000000000017', withReceipt: true },
+    ],
   },
   {
-    id: 'x-m-003', applicantId: 'e-m-sales-2', withReceipt: true, steps: [{ approve: 'e-m-sales-mgr' }],
-    input: { date: '2026-11-18', category: 'supplies', payee: 'ダミー文具店', purpose: '展示会用の名札ケース', amount: 2_980, taxCategory: 'standard10', invoiceNumber: null },
+    id: 'x-m-003', applicantId: 'e-m-sales-2', title: '展示会の準備', steps: [{ approve: 'e-m-sales-mgr' }],
+    lines: [
+      { date: '2026-11-18', category: 'supplies', payee: 'ダミー文具店', memo: '名札ケース 20 個', amount: 2_980, taxCategory: 'standard10', invoiceNumber: null, withReceipt: true },
+      { date: '2026-11-18', category: 'meeting', payee: '喫茶ダミー', memo: '準備の打ち合わせ(飲み物)', amount: 864, taxCategory: 'reduced8', invoiceNumber: null, withReceipt: false },
+    ],
   },
   {
-    id: 'x-m-004', applicantId: 'e-m-sales-2', withReceipt: false, steps: [{ return: 'e-m-sales-mgr', comment: '領収書の画像を付けてください' }],
-    input: { date: '2026-11-15', category: 'taxi', payee: 'サンプル交通', purpose: '終電後の帰宅', amount: 4_620, taxCategory: 'standard10', invoiceNumber: null },
+    id: 'x-m-004', applicantId: 'e-m-sales-2', title: '終電後の帰宅', steps: [{ return: 'e-m-sales-mgr', comment: '領収書の画像を付けてください' }],
+    lines: [
+      { date: '2026-11-15', category: 'taxi', payee: 'サンプル交通', amount: 4_620, taxCategory: 'standard10', invoiceNumber: null, withReceipt: false },
+    ],
   },
   {
-    id: 'x-m-005', applicantId: 'e-m-sales-1', withReceipt: true, steps: [{ approve: 'e-m-sales-mgr' }, { approve: 'e-m-acc' }],
-    input: { date: '2026-11-05', category: 'books', payee: '書店ミホン', purpose: '業界の年鑑', amount: 5_500, taxCategory: 'standard10', invoiceNumber: 'T0000000000025' },
+    id: 'x-m-005', applicantId: 'e-m-sales-1', title: '業界の資料', steps: [{ approve: 'e-m-sales-mgr' }, { approve: 'e-m-acc' }],
+    lines: [
+      { date: '2026-11-05', category: 'books', payee: '書店ミホン', memo: '業界の年鑑', amount: 5_500, taxCategory: 'standard10', invoiceNumber: 'T0000000000025', withReceipt: true },
+    ],
   },
   {
-    id: 'x-m-006', applicantId: 'e-m-sales-1', withReceipt: false,
-    input: { date: '2026-11-28', category: 'meeting', payee: '喫茶ダミー', purpose: '打ち合わせ時のコーヒー', amount: 1_200, taxCategory: 'reduced8', invoiceNumber: null },
+    id: 'x-m-006', applicantId: 'e-m-sales-1', title: '打ち合わせ',
+    lines: [
+      { date: '2026-11-28', category: 'meeting', payee: '喫茶ダミー', memo: 'コーヒー 2 杯', amount: 1_200, taxCategory: 'reduced8', invoiceNumber: null, withReceipt: false },
+    ],
   },
   {
-    id: 'x-s-001', applicantId: 'e-s-staff', withReceipt: true, steps: [],
-    input: { date: '2026-11-22', category: 'communication', payee: 'モバイル見本', purpose: '出張中のモバイル回線', amount: 3_300, taxCategory: 'standard10', invoiceNumber: 'T0000000000033' },
+    id: 'x-s-001', applicantId: 'e-s-staff', title: '出張中の通信', steps: [],
+    lines: [
+      { date: '2026-11-22', category: 'communication', payee: 'モバイル見本', memo: 'モバイル回線 1 週間', amount: 3_300, taxCategory: 'standard10', invoiceNumber: 'T0000000000033', withReceipt: true },
+    ],
   },
   {
-    id: 'x-s-002', applicantId: 'e-s-rep', withReceipt: true, steps: [],
-    input: { date: '2026-11-21', category: 'supplies', payee: 'ダミー工具店', purpose: '作業用の手袋', amount: 1_650, taxCategory: 'standard10', invoiceNumber: null },
+    id: 'x-s-002', applicantId: 'e-s-rep', title: '作業用品', steps: [],
+    lines: [
+      { date: '2026-11-21', category: 'supplies', payee: 'ダミー工具店', memo: '作業用の手袋', amount: 1_650, taxCategory: 'standard10', invoiceNumber: null, withReceipt: true },
+    ],
   },
 ]
 
@@ -104,15 +124,19 @@ function buildExpenses(): { expenses: Expense[]; files: StoredFile[] } {
     const company = COMPANIES.find((c) => c.id === applicant.companyId)!
     let t = SEED_BASE + i * 4 * 3_600_000
     const at = () => new Date((t += 3_600_000))
-    const receiptIds: string[] = []
-    if (s.withReceipt) {
-      const fileId = `f-${s.id}`
-      files.push({ id: fileId, companyId: company.id, name: `領収書_${s.input.payee}.svg`, type: 'image/svg+xml', dataUrl: receiptSvg(s.input.payee, s.input.amount, s.input.date, s.input.invoiceNumber) })
-      receiptIds.push(fileId)
-    }
+    const lines: ExpenseLine[] = s.lines.map(({ withReceipt, ...l }, n) => {
+      const id = `${s.id}-${n + 1}`
+      const receiptIds: string[] = []
+      if (withReceipt) {
+        const fileId = `f-${id}`
+        files.push({ id: fileId, companyId: company.id, name: `領収書_${l.payee}.svg`, type: 'image/svg+xml', dataUrl: receiptSvg(l.payee, l.amount, l.date, l.invoiceNumber) })
+        receiptIds.push(fileId)
+      }
+      return { id, memo: '', ...l, receiptIds }
+    })
     const created = new Date(t).toISOString()
     let x: Expense = {
-      id: s.id, companyId: company.id, applicantId: applicant.id, ...s.input, receiptIds,
+      id: s.id, companyId: company.id, applicantId: applicant.id, title: s.title, lines,
       status: 'draft', route: [], currentStep: 0, history: [], createdAt: created, updatedAt: created,
     }
     if (s.steps) {

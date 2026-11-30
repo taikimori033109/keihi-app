@@ -1,21 +1,19 @@
 // ============================================================
-// 申請の中身から出す情報: 仕入税額控除の見込み・承認経路の進み具合
+// 申請の中身から出す情報: 合計と仕入税額控除の見込み・承認経路の進み具合
 // ============================================================
-import { categoryOf, APPROVAL_STEP_LABEL, type ApprovalStep, type Expense, type ExpenseInput } from '@/domain/expense'
-import { deductionOf, DEDUCTION_BASIS_LABEL } from '@/domain/invoice'
+import { APPROVAL_STEP_LABEL, expenseDeduction, expenseTotal, type ApprovalStep, type Expense, type ExpenseLine } from '@/domain/expense'
 import type { CompanySettings, Employee } from '@/domain/types'
 import { yen } from './format'
 
-export function DeductionSummary({ input, settings }: { input: Pick<ExpenseInput, 'date' | 'amount' | 'taxCategory' | 'invoiceNumber' | 'category'>; settings: CompanySettings }) {
-  const d = deductionOf({
-    date: input.date, amount: input.amount, taxCategory: input.taxCategory, invoiceNumber: input.invoiceNumber,
-    isPublicTransport: categoryOf(input.category).isPublicTransport, smallAmountSpecial: settings.smallAmountSpecial,
-  })
+/** 合計金額・含まれる消費税・控除できる税額(明細の合計) */
+export function DeductionSummary({ lines, settings }: { lines: readonly ExpenseLine[]; settings: CompanySettings }) {
+  const d = expenseDeduction({ lines: [...lines] }, settings)
   return (
     <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+      <dt className="text-slate-500">合計(税込)</dt><dd className="font-medium tabular-nums">{yen(expenseTotal({ lines: [...lines] }))}</dd>
       <dt className="text-slate-500">含まれる消費税</dt><dd className="tabular-nums">{yen(d.tax)}</dd>
-      <dt className="text-slate-500">控除の根拠</dt><dd>{DEDUCTION_BASIS_LABEL[d.basis]}{d.basis !== 'notTaxable' && `(${d.percent}%)`}</dd>
       <dt className="text-slate-500">控除できる税額</dt><dd className="font-medium tabular-nums">{yen(d.deductible)}</dd>
+      {d.deductible < d.tax && <dd className="col-span-2 text-xs text-amber-800">登録番号の無い明細があるため、控除できない税額が {yen(d.tax - d.deductible)} あります</dd>}
     </dl>
   )
 }

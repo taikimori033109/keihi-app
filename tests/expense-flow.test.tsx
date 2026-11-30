@@ -7,7 +7,7 @@ import App from '@/App'
 import { AppStateProvider } from '@/app/AppState'
 import { createMemoryRepository } from '@/data/repository'
 import { seedData } from '@/data/seed'
-import type { AppData } from '@/data/schema'
+import { DATA_VERSION, type AppData } from '@/data/schema'
 
 afterEach(() => { cleanup(); localStorage.clear(); window.location.hash = '' })
 
@@ -26,24 +26,26 @@ describe('立替経費の流れ', () => {
     fireEvent.click(screen.getByRole('link', { name: '立替経費' }))
     fireEvent.click(await screen.findByRole('link', { name: '新しく申請する' }))
 
-    fireEvent.change(await screen.findByLabelText('支払った日'), { target: { value: '2026-11-01' } })
-    fireEvent.change(screen.getByLabelText('種類'), { target: { value: 'supplies' } })
-    fireEvent.change(screen.getByLabelText('支払先'), { target: { value: 'テスト商店' } })
-    fireEvent.change(screen.getByLabelText('目的'), { target: { value: 'テスト用の文具' } })
-    fireEvent.change(screen.getByLabelText('金額(税込)'), { target: { value: '１１,０００' } })
-    fireEvent.change(screen.getByLabelText('登録番号(適格請求書)'), { target: { value: 't0000000000041' } })
-    // 入力しながら、控除の見込みが出る
-    expect(screen.getByText('適格請求書(100%)')).toBeTruthy()
+    fireEvent.change(await screen.findByLabelText('目的(件名)'), { target: { value: 'テスト用の文具' } })
+    const l1 = within(screen.getByRole('group', { name: '明細 1' }))
+    fireEvent.change(l1.getByLabelText('支払った日'), { target: { value: '2026-11-01' } })
+    fireEvent.change(l1.getByLabelText('種類'), { target: { value: 'supplies' } })
+    fireEvent.change(l1.getByLabelText('支払先'), { target: { value: 'テスト商店' } })
+    fireEvent.change(l1.getByLabelText('金額(税込)'), { target: { value: '１１,０００' } })
+    fireEvent.change(l1.getByLabelText('登録番号(適格請求書)'), { target: { value: 't0000000000041' } })
+    // 入力しながら、明細ごとの控除が出る
+    expect(l1.getByText('控除: 適格請求書 100%')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '申請する' }))
 
     expect(await screen.findByText('申請しました')).toBeTruthy()
-    const x = (await saved(repo)).expenses.find((e) => e.payee === 'テスト商店')!
-    expect(x).toMatchObject({ status: 'pending', amount: 11_000, invoiceNumber: 'T0000000000041', applicantId: 'e-m-sales-2' })
+    const x = (await saved(repo)).expenses.find((e) => e.title === 'テスト用の文具')!
+    expect(x).toMatchObject({ status: 'pending', applicantId: 'e-m-sales-2' })
+    expect(x.lines).toMatchObject([{ payee: 'テスト商店', amount: 11_000, invoiceNumber: 'T0000000000041', category: 'supplies' }])
     expect(x.route.map((s) => s.kind)).toEqual(['manager', 'accounting'])
 
     await actAs('e-m-sales-mgr')
     fireEvent.click(screen.getByRole('link', { name: /^承認/ }))
-    fireEvent.click(await screen.findByRole('link', { name: 'テスト商店' }))
+    fireEvent.click(await screen.findByRole('link', { name: 'テスト用の文具' }))
     fireEvent.click(await screen.findByRole('button', { name: '承認する' }))
     expect(await screen.findByText('承認しました')).toBeTruthy()
 
@@ -59,11 +61,42 @@ describe('立替経費の流れ', () => {
     const repo = renderApp()
     await actAs('e-m-sales-1')
     go('#/expenses/new')
-    fireEvent.change(await screen.findByLabelText('登録番号(適格請求書)'), { target: { value: 'T123' } })
+    fireEvent.change(within(await screen.findByRole('group', { name: '明細 1' })).getByLabelText('登録番号(適格請求書)'), { target: { value: 'T123' } })
     fireEvent.click(screen.getByRole('button', { name: '申請する' }))
-    expect(await screen.findByText('支払先を入れてください')).toBeTruthy()
-    expect(screen.getByText('登録番号は T と 13 桁の数字です')).toBeTruthy()
+    expect(await screen.findByText('目的(件名)を入れてください')).toBeTruthy()
+    expect(screen.getByText('明細 1: 支払先を入れてください')).toBeTruthy()
+    expect(screen.getByText('明細 1: 登録番号は T と 13 桁の数字です')).toBeTruthy()
     expect((await saved(repo)).expenses).toHaveLength(seedData().expenses.length)
+  })
+
+  it('明細を足すと合計で承認経路が変わる。外すと元に戻る', async () => {
+    const repo = renderApp()
+    await actAs('e-m-sales-1')
+    go('#/expenses/new')
+    fireEvent.change(await screen.findByLabelText('目的(件名)'), { target: { value: '大阪出張の交通費' } })
+    const fill = (n: number, payee: string, amount: string) => {
+      const g = within(screen.getByRole('group', { name: `明細 ${n}` }))
+      fireEvent.change(g.getByLabelText('支払先'), { target: { value: payee } })
+      fireEvent.change(g.getByLabelText('金額(税込)'), { target: { value: amount } })
+      fireEvent.change(g.getByLabelText('支払った日'), { target: { value: '2026-11-10' } })
+    }
+    fill(1, '架空鉄道', '30000')
+    const route = () => screen.getByRole('list', { name: '承認経路' }).textContent
+    expect(route()).not.toContain('上長の上長')
+    fireEvent.click(screen.getByRole('button', { name: '明細を足す' }))
+    fill(2, '架空鉄道', '25000')
+    expect(route()).toContain('上長の上長')
+    expect(screen.getByText('55,000 円')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '明細 2 を外す' }))
+    expect(screen.queryByRole('group', { name: '明細 2' })).toBeNull()
+    expect(route()).not.toContain('上長の上長')
+    fireEvent.click(screen.getByRole('button', { name: '明細を足す' }))
+    fill(2, 'サンプル交通', '2000')
+    fireEvent.click(screen.getByRole('button', { name: '下書き保存' }))
+    expect(await screen.findByText('下書きを保存しました')).toBeTruthy()
+    const x = (await saved(repo)).expenses.find((e) => e.title === '大阪出張の交通費')!
+    expect(x.lines.map((l) => [l.payee, l.amount])).toEqual([['架空鉄道', 30_000], ['サンプル交通', 2_000]])
+    expect(screen.getByRole('listitem', { name: '明細 2' }).textContent).toContain('サンプル交通')
   })
 
   it('差し戻しには理由が要る。差し戻すと申請者の一覧に知らせが出る', async () => {
@@ -115,18 +148,18 @@ describe('立替経費の流れ', () => {
     await actAs('e-m-acc')
     go('#/approvals')
     const all = (await screen.findByRole('heading', { name: '会社の申請(下書きを除く)' })).closest('section')!
-    expect(within(all).getByText('レストラン見本亭')).toBeTruthy()
-    expect(within(all).queryByText('喫茶ダミー')).toBeNull() // 下書き
-    expect(within(all).queryByText('モバイル見本')).toBeNull() // 別の会社
+    expect(within(all).getByText('取引先との会食(4 名)')).toBeTruthy()
+    expect(within(all).queryByText('打ち合わせ')).toBeNull() // 下書き
+    expect(within(all).queryByText('出張中の通信')).toBeNull() // 別の会社
   })
 })
 
 describe('データの版の変換(画面から)', () => {
-  it('版 1 で保存されていたデータは、版 2 に変換して保存し直す', async () => {
+  it('版 1 で保存されていたデータは、今の版に変換して保存し直す', async () => {
     const v1 = { version: 1, companies: [{ id: 'c1', name: '旧データの会社' }], employees: [{ id: 'e1', companyId: 'c1', name: '旧 社員', title: '社員', managerId: null, isAccounting: true, isAdmin: true }] }
     const repo = renderApp(createMemoryRepository(v1))
     expect(await screen.findByRole('heading', { name: '旧データの会社' })).toBeTruthy()
-    await waitFor(async () => expect((await saved(repo)).version).toBe(2))
+    await waitFor(async () => expect((await saved(repo)).version).toBe(DATA_VERSION))
     expect((await saved(repo)).expenses).toEqual([])
   })
 
