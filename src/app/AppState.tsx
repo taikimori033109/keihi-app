@@ -78,20 +78,23 @@ const newId = (prefix: string) => `${prefix}-${crypto.randomUUID()}`
 export function AppStateProvider({ repo, children }: { repo: Repository; children: ReactNode }) {
   const [state, setState] = useState<Loaded | null>(null)
   const [error, setError] = useState<string | null>(null)
-  // 続けて操作したときに、前の操作の結果の上に重ねるため、最新の値を持っておく
+  // 続けて操作したときに、前の操作の結果の上に重ねるため、最新の値を持っておく(変えるときは commit を通す)
   const latest = useRef<Loaded | null>(null)
-  latest.current = state
+  const commit = useCallback((next: Loaded) => {
+    latest.current = next
+    setState(next)
+  }, [])
 
   useEffect(() => {
     let alive = true
-    loadInitial(repo).then((s) => { if (alive) setState(s) }, (e: unknown) => { if (alive) setError(e instanceof Error ? e.message : '読み込みに失敗しました') })
+    loadInitial(repo).then((s) => { if (alive) commit(s) }, (e: unknown) => { if (alive) setError(e instanceof Error ? e.message : '読み込みに失敗しました') })
     return () => { alive = false }
-  }, [repo])
+  }, [repo, commit])
 
   const setSession = useCallback((next: Session) => {
     saveSession(next)
-    setState((s) => (s ? { ...s, session: next } : s))
-  }, [])
+    if (latest.current) commit({ ...latest.current, session: next })
+  }, [commit])
 
   const replaceData = useCallback(async (data: AppData, files: readonly StoredFile[]) => {
     await repo.save(data)
@@ -99,10 +102,8 @@ export function AppStateProvider({ repo, children }: { repo: Repository; childre
     const session = fixSession(data, latest.current?.session ?? null)
     if (!session) return
     saveSession(session)
-    const next = { data, session, notice: null }
-    latest.current = next
-    setState(next)
-  }, [repo])
+    commit({ data, session, notice: null })
+  }, [repo, commit])
 
   /** 申請 1 件を変えて保存する。変える関数が FlowError を投げたら、何も保存しない */
   const updateExpense = useCallback(async (id: string, change: (x: Expense, ctx: { me: Employee; view: CompanyView; now: Date }) => Expense) => {
@@ -115,10 +116,8 @@ export function AppStateProvider({ repo, children }: { repo: Repository; childre
     const changed = change(target, { me, view, now: new Date() })
     const data = { ...cur.data, expenses: cur.data.expenses.map((x) => (x.id === id ? changed : x)) }
     await repo.save(data)
-    const next = { ...cur, data }
-    latest.current = next
-    setState(next)
-  }, [repo])
+    commit({ ...cur, data })
+  }, [repo, commit])
 
   const value = useMemo<AppState | null>(() => {
     if (!state) return null
@@ -149,9 +148,7 @@ export function AppStateProvider({ repo, children }: { repo: Repository; childre
           }
           const nextData = { ...cur.data, expenses: [...cur.data.expenses, created] }
           await repo.save(nextData)
-          const next = { ...cur, data: nextData }
-          latest.current = next
-          setState(next)
+          commit({ ...cur, data: nextData })
           return created.id
         }
         let removed: string[] = []
@@ -172,9 +169,7 @@ export function AppStateProvider({ repo, children }: { repo: Repository; childre
         const nextData = { ...cur.data, expenses: cur.data.expenses.filter((x) => x.id !== id) }
         await repo.save(nextData)
         await repo.deleteFiles(target.receiptIds)
-        const next = { ...cur, data: nextData }
-        latest.current = next
-        setState(next)
+        commit({ ...cur, data: nextData })
       },
       submitExpense: (id) => updateExpense(id, (x, c) => submit(x, c.me, c.view.employees, settings(), c.now)),
       approveExpense: (id, comment) => updateExpense(id, (x, c) => approve(x, c.me, c.view.employees, c.now, comment)),
@@ -187,7 +182,7 @@ export function AppStateProvider({ repo, children }: { repo: Repository; childre
       },
       getFiles: async (ids) => (await repo.getFiles(ids)).filter((f) => f.companyId === session.companyId),
     }
-  }, [state, repo, setSession, replaceData, updateExpense])
+  }, [state, repo, setSession, replaceData, updateExpense, commit])
 
   if (error) return <p className="p-6 text-red-700">{error}</p>
   if (!value) return <p className="p-6 text-slate-500">読み込み中…</p>

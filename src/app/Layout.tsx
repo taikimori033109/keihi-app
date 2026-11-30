@@ -4,6 +4,7 @@
 import { NavLink, Outlet } from 'react-router'
 import { APP_NAME, APP_TAGLINE } from '@/app-info'
 import { rolesOf } from '@/domain/types'
+import { isMyTurn } from '@/domain/approval'
 import { useApp } from './AppState'
 
 const navClass = ({ isActive }: { isActive: boolean }) =>
@@ -11,6 +12,7 @@ const navClass = ({ isActive }: { isActive: boolean }) =>
 
 export default function Layout() {
   const { data, session, view, me, switchCompany, switchEmployee } = useApp()
+  const turns = view.expenses.filter((x) => isMyTurn(x, me, view.employees)).length
   return (
     <div className="min-h-screen">
       <header className="border-b border-slate-200 bg-white">
@@ -34,6 +36,10 @@ export default function Layout() {
         </div>
         <nav className="mx-auto flex max-w-5xl gap-1 px-4 pb-2">
           <NavLink to="/" end className={navClass}>ホーム</NavLink>
+          <NavLink to="/expenses" className={navClass}>立替経費</NavLink>
+          <NavLink to="/approvals" className={navClass}>
+            承認{turns > 0 && <span aria-label={`あなたの番 ${turns} 件`} className="ml-1.5 rounded-full bg-sky-600 px-1.5 py-0.5 text-xs text-white">{turns}</span>}
+          </NavLink>
           <NavLink to="/data" className={navClass}>データ</NavLink>
         </nav>
       </header>

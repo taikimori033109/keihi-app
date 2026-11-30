@@ -24,6 +24,14 @@ export default function HomePage() {
         </ul>
       </section>
       <section className="rounded-lg border border-slate-200 bg-white p-5">
+        <h2 className="font-semibold text-slate-900">試し方(株式会社ミホン商事)</h2>
+        <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm text-slate-600">
+          <li>操作する人を「試験 太郎」にして、「立替経費」から申請します。5 万円以上にすると、上長の上長(社長)の承認も入ります。</li>
+          <li>「架空 花子」(上長)に切り替えて、「承認」から承認か差し戻しをします。</li>
+          <li>「例示 三郎」(経理)に切り替えて、最後の確認をします。登録番号の有無で、控除できる税額が変わるのも見られます。</li>
+        </ol>
+      </section>
+      <section className="rounded-lg border border-slate-200 bg-white p-5">
         <h2 className="font-semibold text-slate-900">社員</h2>
         <ul className="mt-2 divide-y divide-slate-100 text-sm">
           {view.employees.map((e) => {
