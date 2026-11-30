@@ -1,0 +1,42 @@
+// ============================================================
+// ホーム: デモの説明と、いまの会社・操作する人
+// ============================================================
+import { rolesOf } from '@/domain/types'
+import { useApp } from '@/app/AppState'
+
+export default function HomePage() {
+  const { view, me } = useApp()
+  const roles = rolesOf(me, view.employees)
+  return (
+    <div className="space-y-6">
+      <section className="rounded-lg border border-slate-200 bg-white p-5">
+        <h1 className="text-xl font-bold text-slate-900">{view.company?.name}</h1>
+        <p className="mt-1 text-sm text-slate-600">
+          {me.name}({me.title})として操作しています。役割: {roles.join('・')}
+        </p>
+      </section>
+      <section className="rounded-lg border border-slate-200 bg-white p-5">
+        <h2 className="font-semibold text-slate-900">このデモについて</h2>
+        <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-600">
+          <li>架空の会社 2 社の経費精算を、ブラウザだけで試せます。サーバーは使いません。</li>
+          <li>上の「操作する人」を切り替えると、申請者・上長・経理の立場で同じ申請をたどれます。</li>
+          <li>データはこのブラウザの中にだけ保存されます。「データ」から書き出し・読み込み・初期データに戻すができます。</li>
+        </ul>
+      </section>
+      <section className="rounded-lg border border-slate-200 bg-white p-5">
+        <h2 className="font-semibold text-slate-900">社員</h2>
+        <ul className="mt-2 divide-y divide-slate-100 text-sm">
+          {view.employees.map((e) => {
+            const manager = view.employees.find((x) => x.id === e.managerId)
+            return (
+              <li key={e.id} className="flex flex-wrap justify-between gap-2 py-2">
+                <span>{e.name}<span className="ml-2 text-slate-500">{e.title}</span></span>
+                <span className="text-slate-500">{rolesOf(e, view.employees).join('・')}{manager ? ` / 上長: ${manager.name}` : ''}</span>
+              </li>
+            )
+          })}
+        </ul>
+      </section>
+    </div>
+  )
+}
