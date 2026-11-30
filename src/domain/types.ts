@@ -1,12 +1,23 @@
 // ============================================================
-// 業務データの型(会社・社員)
+// 業務データの型(会社・社員・会社の設定)
 //   どの業務データも companyId を持つ。読むときは必ず会社で絞る(src/data/scope.ts)
 // ============================================================
 
 export interface Company {
   id: string
   name: string
+  settings: CompanySettings
 }
+
+/** 会社ごとの設定 */
+export interface CompanySettings {
+  /** この金額(税込・円)以上の申請は、上長の上長の承認も要る */
+  upperApprovalThreshold: number
+  /** インボイスの少額特例(税込 1 万円未満は適格請求書なしで控除)の対象の会社か */
+  smallAmountSpecial: boolean
+}
+
+export const DEFAULT_COMPANY_SETTINGS: CompanySettings = { upperApprovalThreshold: 50_000, smallAmountSpecial: true }
 
 export interface Employee {
   id: string

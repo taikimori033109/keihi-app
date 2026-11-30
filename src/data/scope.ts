@@ -13,5 +13,8 @@ export function companyView(data: AppData, companyId: string) {
   return {
     company,
     employees: company ? inCompany(data.employees, company.id) : [],
+    expenses: company ? inCompany(data.expenses, company.id) : [],
   }
 }
+
+export type CompanyView = ReturnType<typeof companyView>

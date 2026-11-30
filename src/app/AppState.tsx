@@ -1,25 +1,39 @@
 // ============================================================
 // アプリ全体の状態(データ・いまの会社と社員)と、保存
 //   データを変える操作は、ここの関数を通す(変えたら保存先へ書く)
+//   業務の判断(誰が承認できるか・経路・入力の確認)は src/domain/ の関数に任せ、ここは保存と状態の更新だけをする
 // ============================================================
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { migrate, type AppData } from '@/data/schema'
-import { companyView } from '@/data/scope'
-import { seedData } from '@/data/seed'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { migrate, type AppData, type StoredFile } from '@/data/schema'
+import { companyView, type CompanyView } from '@/data/scope'
+import { seedData, seedFiles } from '@/data/seed'
 import type { Repository } from '@/data/repository'
 import { exportJson, importJson } from '@/data/transfer'
+import { approve, FlowError, isEditable, returnToApplicant, submit, withdraw } from '@/domain/approval'
+import type { Expense, ExpenseInput } from '@/domain/expense'
+import type { Employee } from '@/domain/types'
 import { fixSession, loadSession, saveSession, type Session } from './session'
 
 interface AppState {
   data: AppData
   session: Session
-  view: ReturnType<typeof companyView>
-  me: AppData['employees'][number]
+  view: CompanyView
+  me: Employee
   switchCompany(companyId: string): void
   switchEmployee(employeeId: string): void
   resetToSeed(): Promise<void>
-  exportData(): string
+  exportData(): Promise<string>
   importData(text: string): Promise<void>
+  /** 下書きを保存する(id が null なら新しく作る)。保存した申請の ID を返す */
+  saveDraft(id: string | null, input: ExpenseInput): Promise<string>
+  deleteDraft(id: string): Promise<void>
+  submitExpense(id: string): Promise<void>
+  approveExpense(id: string, comment: string): Promise<void>
+  returnExpense(id: string, comment: string): Promise<void>
+  withdrawExpense(id: string): Promise<void>
+  /** 添付ファイルを保存し、ID を返す(申請にはまだ付けない。下書きの保存で付く) */
+  addFile(file: Omit<StoredFile, 'id' | 'companyId'>): Promise<string>
+  getFiles(ids: readonly string[]): Promise<StoredFile[]>
 }
 
 const Ctx = createContext<AppState | null>(null)
@@ -32,13 +46,23 @@ export function useApp(): AppState {
 
 type Loaded = { data: AppData; session: Session; notice: string | null }
 
+/** どの申請からも使われていないファイルを消す(添付したあと保存せずに離れたときなど) */
+async function removeUnusedFiles(repo: Repository, data: AppData): Promise<void> {
+  const used = new Set(data.expenses.flatMap((x) => x.receiptIds))
+  const unused = (await repo.allFiles()).filter((f) => !used.has(f.id)).map((f) => f.id)
+  if (unused.length > 0) await repo.deleteFiles(unused)
+}
+
 async function loadInitial(repo: Repository): Promise<Loaded> {
   let notice: string | null = null
   let data: AppData
   try {
     const raw = await repo.load()
     data = raw === null ? seedData() : migrate(raw)
-    if (raw === null) await repo.save(data)
+    if (raw === null) await repo.replaceFiles(seedFiles())
+    // 版を変換したときも、今の版で保存し直す
+    if (raw === null || (raw as { version?: unknown }).version !== data.version) await repo.save(data)
+    await removeUnusedFiles(repo, data)
   } catch {
     // 保存先が読めない・形が壊れているときは、初期データで始める(画面を止めない)
     data = seedData()
@@ -49,9 +73,14 @@ async function loadInitial(repo: Repository): Promise<Loaded> {
   return { data, session, notice }
 }
 
+const newId = (prefix: string) => `${prefix}-${crypto.randomUUID()}`
+
 export function AppStateProvider({ repo, children }: { repo: Repository; children: ReactNode }) {
   const [state, setState] = useState<Loaded | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // 続けて操作したときに、前の操作の結果の上に重ねるため、最新の値を持っておく
+  const latest = useRef<Loaded | null>(null)
+  latest.current = state
 
   useEffect(() => {
     let alive = true
@@ -64,14 +93,31 @@ export function AppStateProvider({ repo, children }: { repo: Repository; childre
     setState((s) => (s ? { ...s, session: next } : s))
   }, [])
 
-  const replaceData = useCallback(async (data: AppData) => {
+  const replaceData = useCallback(async (data: AppData, files: readonly StoredFile[]) => {
     await repo.save(data)
-    setState((s) => {
-      const session = fixSession(data, s?.session ?? null)
-      if (!session) return s
-      saveSession(session)
-      return { data, session, notice: null }
-    })
+    await repo.replaceFiles(files)
+    const session = fixSession(data, latest.current?.session ?? null)
+    if (!session) return
+    saveSession(session)
+    const next = { data, session, notice: null }
+    latest.current = next
+    setState(next)
+  }, [repo])
+
+  /** 申請 1 件を変えて保存する。変える関数が FlowError を投げたら、何も保存しない */
+  const updateExpense = useCallback(async (id: string, change: (x: Expense, ctx: { me: Employee; view: CompanyView; now: Date }) => Expense) => {
+    const cur = latest.current
+    if (!cur) return
+    const view = companyView(cur.data, cur.session.companyId)
+    const me = view.employees.find((e) => e.id === cur.session.employeeId)
+    const target = view.expenses.find((x) => x.id === id)
+    if (!me || !target) throw new FlowError('申請が見つかりません')
+    const changed = change(target, { me, view, now: new Date() })
+    const data = { ...cur.data, expenses: cur.data.expenses.map((x) => (x.id === id ? changed : x)) }
+    await repo.save(data)
+    const next = { ...cur, data }
+    latest.current = next
+    setState(next)
   }, [repo])
 
   const value = useMemo<AppState | null>(() => {
@@ -79,15 +125,69 @@ export function AppStateProvider({ repo, children }: { repo: Repository; childre
     const { data, session } = state
     const view = companyView(data, session.companyId)
     const me = view.employees.find((e) => e.id === session.employeeId) ?? view.employees[0]
+    const settings = () => {
+      const s = latest.current && companyView(latest.current.data, latest.current.session.companyId).company?.settings
+      if (!s) throw new FlowError('会社が見つかりません')
+      return s
+    }
     return {
       data, session, view, me,
       switchCompany: (companyId) => { const s = fixSession(data, { companyId, employeeId: '' }); if (s) setSession(s) },
       switchEmployee: (employeeId) => setSession({ companyId: session.companyId, employeeId }),
-      resetToSeed: () => replaceData(seedData()),
-      exportData: () => exportJson(data),
-      importData: (text) => replaceData(importJson(text)),
+      resetToSeed: () => replaceData(seedData(), seedFiles()),
+      exportData: async () => exportJson(data, await repo.allFiles()),
+      importData: async (text) => { const r = importJson(text); await replaceData(r.data, r.files) },
+
+      saveDraft: async (id, input) => {
+        const cur = latest.current
+        if (!cur) throw new FlowError('読み込み中です')
+        const now = new Date().toISOString()
+        if (id === null) {
+          const created: Expense = {
+            id: newId('x'), companyId: session.companyId, applicantId: me.id, ...input,
+            status: 'draft', route: [], currentStep: 0, history: [], createdAt: now, updatedAt: now,
+          }
+          const nextData = { ...cur.data, expenses: [...cur.data.expenses, created] }
+          await repo.save(nextData)
+          const next = { ...cur, data: nextData }
+          latest.current = next
+          setState(next)
+          return created.id
+        }
+        let removed: string[] = []
+        await updateExpense(id, (x, { me: actor }) => {
+          if (x.applicantId !== actor.id) throw new FlowError('直せるのは申請者本人だけです')
+          if (!isEditable(x)) throw new FlowError('下書き・差し戻しの申請だけ直せます')
+          removed = x.receiptIds.filter((r) => !input.receiptIds.includes(r))
+          return { ...x, ...input, updatedAt: now }
+        })
+        if (removed.length > 0) await repo.deleteFiles(removed)
+        return id
+      },
+      deleteDraft: async (id) => {
+        const cur = latest.current
+        if (!cur) return
+        const target = companyView(cur.data, cur.session.companyId).expenses.find((x) => x.id === id)
+        if (!target || target.applicantId !== cur.session.employeeId || target.status !== 'draft') throw new FlowError('消せるのは自分の下書きだけです')
+        const nextData = { ...cur.data, expenses: cur.data.expenses.filter((x) => x.id !== id) }
+        await repo.save(nextData)
+        await repo.deleteFiles(target.receiptIds)
+        const next = { ...cur, data: nextData }
+        latest.current = next
+        setState(next)
+      },
+      submitExpense: (id) => updateExpense(id, (x, c) => submit(x, c.me, c.view.employees, settings(), c.now)),
+      approveExpense: (id, comment) => updateExpense(id, (x, c) => approve(x, c.me, c.view.employees, c.now, comment)),
+      returnExpense: (id, comment) => updateExpense(id, (x, c) => returnToApplicant(x, c.me, c.view.employees, c.now, comment)),
+      withdrawExpense: (id) => updateExpense(id, (x, c) => withdraw(x, c.me, c.now)),
+      addFile: async (file) => {
+        const id = newId('f')
+        await repo.putFile({ ...file, id, companyId: session.companyId })
+        return id
+      },
+      getFiles: async (ids) => (await repo.getFiles(ids)).filter((f) => f.companyId === session.companyId),
     }
-  }, [state, setSession, replaceData])
+  }, [state, repo, setSession, replaceData, updateExpense])
 
   if (error) return <p className="p-6 text-red-700">{error}</p>
   if (!value) return <p className="p-6 text-slate-500">読み込み中…</p>

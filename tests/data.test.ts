@@ -5,16 +5,26 @@ import { describe, expect, it } from 'vitest'
 import { DATA_VERSION, DataFormatError, migrate } from '@/data/schema'
 import { createIndexedDbRepository, createMemoryRepository } from '@/data/repository'
 import { exportJson, importJson } from '@/data/transfer'
-import { seedData } from '@/data/seed'
+import { seedData, seedFiles } from '@/data/seed'
 import { companyView, inCompany } from '@/data/scope'
-import { rolesOf } from '@/domain/types'
+import { DEFAULT_COMPANY_SETTINGS, rolesOf } from '@/domain/types'
+import type { StoredFile } from '@/data/schema'
 
 describe('migrate(版の変換)', () => {
   it('今の版のデータはそのまま通る', () => {
     expect(migrate(seedData())).toEqual(seedData())
   })
-  it('形が違う・版がない・新しすぎる版は DataFormatError', () => {
-    for (const bad of [null, 1, [], {}, { version: 0 }, { version: 1.5, companies: [], employees: [] }, { version: 1 }, { version: DATA_VERSION + 1, companies: [], employees: [] }]) {
+  it('版 1 は、会社に既定の設定を入れ、立替経費を空で足して版 2 にする', () => {
+    const v1 = { version: 1, companies: [{ id: 'c1', name: '会社' }], employees: [] }
+    expect(migrate(v1)).toEqual({
+      version: DATA_VERSION,
+      companies: [{ id: 'c1', name: '会社', settings: DEFAULT_COMPANY_SETTINGS }],
+      employees: [],
+      expenses: [],
+    })
+  })
+  it('形が違う・版がない・新しすぎる版・版 2 で立替経費が無いものは DataFormatError', () => {
+    for (const bad of [null, 1, [], {}, { version: 0 }, { version: 1.5, companies: [], employees: [] }, { version: 1 }, { version: 2, companies: [], employees: [] }, { version: DATA_VERSION + 1, companies: [], employees: [], expenses: [] }]) {
       expect(() => migrate(bad), JSON.stringify(bad)).toThrow(DataFormatError)
     }
   })
@@ -34,13 +44,35 @@ describe('保存先(Repository)', () => {
       await repo.clear()
       expect(await repo.load()).toBeNull()
     })
+    it(`${name}: ファイルを 1 件ずつ保存・取得・削除・入れ替えできる。clear でファイルも消える`, async () => {
+      const repo = make()
+      const f = (id: string): StoredFile => ({ id, companyId: 'c', name: `${id}.png`, type: 'image/png', dataUrl: 'data:image/png;base64,AA==' })
+      await repo.putFile(f('a'))
+      await repo.putFile(f('b'))
+      expect((await repo.getFiles(['b', 'nope', 'a'])).map((x) => x.id)).toEqual(['b', 'a'])
+      await repo.deleteFiles(['a'])
+      expect((await repo.allFiles()).map((x) => x.id)).toEqual(['b'])
+      await repo.replaceFiles([f('c'), f('d')])
+      expect((await repo.allFiles()).map((x) => x.id).sort()).toEqual(['c', 'd'])
+      await repo.save(seedData())
+      await repo.clear()
+      expect(await repo.allFiles()).toEqual([])
+    })
   }
 })
 
 describe('書き出し・読み込み', () => {
-  it('書き出した JSON を読み込むと、同じデータに戻る', () => {
+  it('書き出した JSON を読み込むと、同じデータとファイルに戻る', () => {
     const data = seedData()
-    expect(importJson(exportJson(data))).toEqual(data)
+    const files = seedFiles()
+    expect(importJson(exportJson(data, files))).toEqual({ data, files })
+  })
+  it('ファイルの無い書き出し(版 1 のころ)も読める。知らない会社のファイル・形の壊れたファイルは捨てる', () => {
+    const v1 = { version: 1, companies: [{ id: 'c1', name: '会社' }], employees: [] }
+    expect(importJson(JSON.stringify({ app: 'keihi-app', data: v1 })).files).toEqual([])
+    const good = { id: 'f1', companyId: 'c1', name: 'a.png', type: 'image/png', dataUrl: 'data:image/png;base64,AA==' }
+    const files = [good, { ...good, id: 'f2', companyId: 'other' }, { ...good, id: 'f3', dataUrl: 'https://example.com/a.png' }, { id: 'f4' }]
+    expect(importJson(JSON.stringify({ app: 'keihi-app', data: v1, files })).files).toEqual([good])
   })
   it('JSON でない・このアプリの書き出しでない・中身が壊れているときは DataFormatError(理由つき)', () => {
     expect(() => importJson('{')).toThrow('JSON として読めません')
@@ -59,6 +91,19 @@ describe('初期データ', () => {
       if (e.managerId) expect(data.employees.find((m) => m.id === e.managerId)?.companyId, e.id).toBe(e.companyId)
     }
   })
+  it('立替経費の申請者・承認者・添付ファイルは、同じ会社のもの', () => {
+    const files = seedFiles()
+    for (const x of data.expenses) {
+      const sameCompany = (id: string | null) => id === null || data.employees.find((e) => e.id === id)?.companyId === x.companyId
+      expect(sameCompany(x.applicantId), x.id).toBe(true)
+      expect(x.route.every((s) => sameCompany(s.approverId)), x.id).toBe(true)
+      expect(x.history.every((h) => sameCompany(h.actorId)), x.id).toBe(true)
+      for (const r of x.receiptIds) expect(files.find((f) => f.id === r)?.companyId, `${x.id} ${r}`).toBe(x.companyId)
+    }
+  })
+  it('立替経費は、下書き・承認待ち・差し戻し・承認済みがそろっている', () => {
+    expect(new Set(data.expenses.map((x) => x.status))).toEqual(new Set(['draft', 'pending', 'returned', 'approved']))
+  })
   it('どの会社にも、上長と経理と管理者がいる(承認の流れを最後までたどれる)', () => {
     for (const c of data.companies) {
       const emps = inCompany(data.employees, c.id)
@@ -76,10 +121,12 @@ describe('会社ごとの絞り込み', () => {
       expect(v.company?.id).toBe(c.id)
       expect(v.employees.length).toBeGreaterThan(0)
       expect(v.employees.every((e) => e.companyId === c.id)).toBe(true)
+      expect(v.expenses.length).toBeGreaterThan(0)
+      expect(v.expenses.every((x) => x.companyId === c.id)).toBe(true)
     }
   })
   it('無い会社なら、会社も社員も無い', () => {
-    expect(companyView(seedData(), 'nope')).toEqual({ company: null, employees: [] })
+    expect(companyView(seedData(), 'nope')).toEqual({ company: null, employees: [], expenses: [] })
   })
 })
 

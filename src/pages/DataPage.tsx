@@ -9,8 +9,8 @@ export default function DataPage() {
   const { exportData, importData, resetToSeed } = useApp()
   const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null)
 
-  const download = () => {
-    const blob = new Blob([exportData()], { type: 'application/json' })
+  const download = async () => {
+    const blob = new Blob([await exportData()], { type: 'application/json' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
@@ -44,8 +44,8 @@ export default function DataPage() {
       <section className="space-y-3 rounded-lg border border-slate-200 bg-white p-5">
         <div>
           <h2 className="font-semibold text-slate-900">書き出し</h2>
-          <p className="text-sm text-slate-600">いまのデータを JSON ファイルに保存します。</p>
-          <button type="button" onClick={download} className="mt-2 rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700">JSON を書き出す</button>
+          <p className="text-sm text-slate-600">いまのデータを JSON ファイルに保存します(領収書の画像も含みます)。</p>
+          <button type="button" onClick={() => void download()} className="mt-2 rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700">JSON を書き出す</button>
         </div>
         <div>
           <h2 className="font-semibold text-slate-900">読み込み</h2>
