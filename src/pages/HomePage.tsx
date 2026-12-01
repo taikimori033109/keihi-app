@@ -2,6 +2,7 @@
 // ホーム: デモの説明と、いまの会社・操作する人
 // ============================================================
 import { rolesOf } from '@/domain/types'
+import { gradeOf } from '@/domain/travel'
 import { useApp } from '@/app/AppState'
 
 export default function HomePage() {
@@ -29,6 +30,7 @@ export default function HomePage() {
           <li>操作する人を「試験 太郎」にして、「立替経費」から申請します。明細は何件でも足せて、合計が 5 万円以上なら上長の上長(社長)の承認も入ります。</li>
           <li>「架空 花子」(上長)に切り替えて、「承認」から承認か差し戻しをします。</li>
           <li>「例示 三郎」(経理)に切り替えて、最後の確認をします。登録番号の有無で、控除できる税額が変わるのも見られます。</li>
+          <li>「出張」から出張を申請し、承認されたら「精算する」。日当・宿泊費は旅費規程(役職の区分ごとの定額)で自動で入ります。</li>
         </ol>
       </section>
       <section className="rounded-lg border border-slate-200 bg-white p-5">
@@ -38,7 +40,7 @@ export default function HomePage() {
             const manager = view.employees.find((x) => x.id === e.managerId)
             return (
               <li key={e.id} className="flex flex-wrap justify-between gap-2 py-2">
-                <span>{e.name}<span className="ml-2 text-slate-500">{e.title}</span></span>
+                <span>{e.name}<span className="ml-2 text-slate-500">{e.title}</span><span className="ml-2 text-xs text-slate-400">旅費: {gradeOf(view.company!.settings.travel, e.travelGradeId)?.label ?? '—'}</span></span>
                 <span className="text-slate-500">{rolesOf(e, view.employees).join('・')}{manager ? ` / 上長: ${manager.name}` : ''}</span>
               </li>
             )

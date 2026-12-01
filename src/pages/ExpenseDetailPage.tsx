@@ -51,6 +51,7 @@ export default function ExpenseDetailPage() {
 
   const nameOf = (eid: string) => view.employees.find((e) => e.id === eid)?.name ?? '(不明)'
   const settings = view.company!.settings
+  const trip = x.tripId ? view.trips.find((t) => t.id === x.tripId) : undefined
   const deduction = expenseDeduction(x, settings)
   const mine = x.applicantId === me.id
   const myTurn = isMyTurn(x, me, view.employees)
@@ -88,6 +89,11 @@ export default function ExpenseDetailPage() {
         <StatusBadge status={x.status} />
       </div>
       {message && <Notice kind={message.kind}>{message.text}</Notice>}
+      {trip && (
+        <p className="text-sm text-slate-600">
+          出張「<Link to={`/trips/${trip.id}`} className="text-sky-700 hover:underline">{trip.destination}</Link>」({ymd(trip.startDate)} 〜 {ymd(trip.endDate)})の精算です。
+        </p>
+      )}
 
       {myTurn && (
         <Card title={`あなたの番です(${APPROVAL_STEP_LABEL[x.route[x.currentStep].kind]})`}>

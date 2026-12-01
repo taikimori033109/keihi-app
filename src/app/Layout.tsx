@@ -34,9 +34,10 @@ export default function Layout() {
             </select>
           </label>
         </div>
-        <nav className="mx-auto flex max-w-5xl gap-1 px-4 pb-2">
+        <nav className="mx-auto flex max-w-5xl flex-wrap gap-1 px-4 pb-2">
           <NavLink to="/" end className={navClass}>ホーム</NavLink>
           <NavLink to="/expenses" className={navClass}>立替経費</NavLink>
+          <NavLink to="/trips" className={navClass}>出張</NavLink>
           <NavLink to="/approvals" className={navClass}>
             承認{turns > 0 && <span aria-label={`あなたの番 ${turns} 件`} className="ml-1.5 rounded-full bg-sky-600 px-1.5 py-0.5 text-xs text-white">{turns}</span>}
           </NavLink>

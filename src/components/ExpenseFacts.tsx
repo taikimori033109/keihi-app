@@ -1,7 +1,8 @@
 // ============================================================
 // 申請の中身から出す情報: 合計と仕入税額控除の見込み・承認経路の進み具合
 // ============================================================
-import { APPROVAL_STEP_LABEL, expenseDeduction, expenseTotal, type ApprovalStep, type Expense, type ExpenseLine } from '@/domain/expense'
+import { APPROVAL_STEP_LABEL, expenseDeduction, expenseTotal, type ApprovalStep, type ExpenseLine } from '@/domain/expense'
+import type { Approvable } from '@/domain/approval'
 import type { CompanySettings, Employee } from '@/domain/types'
 import { yen } from './format'
 
@@ -22,7 +23,7 @@ const stepWho = (step: ApprovalStep, employees: readonly Employee[]) =>
   step.approverId === null ? '経理の担当' : employees.find((e) => e.id === step.approverId)?.name ?? '(不明)'
 
 /** 承認の段を左から並べる。済んだ段・いまの段・これからの段を色で分ける */
-export function RouteView({ route, expense, employees }: { route: readonly ApprovalStep[]; expense?: Expense; employees: readonly Employee[] }) {
+export function RouteView({ route, expense, employees }: { route: readonly ApprovalStep[]; expense?: Approvable; employees: readonly Employee[] }) {
   const stateOf = (i: number): 'done' | 'current' | 'returned' | 'todo' => {
     if (!expense) return 'todo'
     if (expense.status === 'approved') return 'done'

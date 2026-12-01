@@ -4,7 +4,7 @@
 //   入力しながら、合計・控除の見込み・承認経路(合計金額で決まる)を見せる。「下書き保存」と「申請する」
 // ============================================================
 import { useState, type ReactNode } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { useApp } from '@/app/AppState'
 import { DeductionSummary, RouteView } from '@/components/ExpenseFacts'
 import { ReceiptThumbs } from '@/components/Receipts'
@@ -13,7 +13,7 @@ import { todayYmd } from '@/components/format'
 import { Button, Card, Notice } from '@/components/ui'
 import { buildRoute, isEditable } from '@/domain/approval'
 import {
-  categoryOf, EXPENSE_CATEGORIES, expenseDeduction, expenseTotal, MAX_LINES, validateExpenseInput,
+  categoryOf, SELECTABLE_CATEGORIES, expenseDeduction, expenseTotal, MAX_LINES, validateExpenseInput,
   type ExpenseCategoryId, type ExpenseInput, type ExpenseLine, type InputError, type LineField,
 } from '@/domain/expense'
 import { deductionLabel, normalizeInvoiceNumber, TAX_CATEGORY_LABEL, type TaxCategory } from '@/domain/invoice'
@@ -84,7 +84,7 @@ function LineEditor({ index, value, errors, settings, canRemove, onChange, onRem
             const c = e.target.value as ExpenseCategoryId
             onChange({ ...value, category: c, taxCategory: categoryOf(c).defaultTax })
           }}>
-            {EXPENSE_CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+            {SELECTABLE_CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
           </select>
         </Field>
         <Field label="支払先" error={errorOf('payee')}>
@@ -119,8 +119,25 @@ function LineEditor({ index, value, errors, settings, canRemove, onChange, onRem
   )
 }
 
+/** 旅費規程で決まる明細(日当・宿泊費)。直せないので、見せるだけ */
+function AutoLineView({ index, line, settings }: { index: number; line: ExpenseLine; settings: CompanySettings }) {
+  const d = expenseDeduction({ lines: [line] }, settings).lines[0]
+  return (
+    <section aria-label={`明細 ${index + 1}`} className="rounded-md border border-slate-200 bg-slate-50 p-4 text-sm">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <p className="font-semibold text-slate-800">明細 {index + 1}: {categoryOf(line.category).label}</p>
+        <p className="font-medium tabular-nums">{line.amount.toLocaleString('ja-JP')} 円</p>
+      </div>
+      <p className="mt-1 text-slate-600">{line.memo}(旅費規程で決まるので直せません)</p>
+      <p className="mt-1 text-xs text-slate-600">控除: {deductionLabel(d)}</p>
+    </section>
+  )
+}
+
 export default function ExpenseFormPage() {
   const { id } = useParams()
+  const location = useLocation()
+  const flash = (location.state as { flash?: string } | null)?.flash
   const { view, me, saveDraft, submitExpense, addFile, newLineId } = useApp()
   const navigate = useNavigate()
   const existing = id ? view.expenses.find((x) => x.id === id) : undefined
@@ -137,11 +154,12 @@ export default function ExpenseFormPage() {
 
   const input: ExpenseInput = { title: title.trim(), lines: lines.map(toLine) }
   const settings = view.company!.settings
+  const trip = existing?.tripId ? view.trips.find((t) => t.id === existing.tripId) : undefined
   const total = expenseTotal(input)
 
   const save = async (andSubmit: boolean) => {
     setMessage(null)
-    const errs = validateExpenseInput(input, todayYmd())
+    const errs = validateExpenseInput({ ...input, tripId: existing?.tripId ?? null }, todayYmd())
     // 下書きは、金額の形と登録番号の形だけ確かめる(途中でも保存できるように)
     const blocking = andSubmit ? errs : errs.filter((e) => e.field === 'invoiceNumber' || (e.field === 'amount' && input.lines[e.line ?? 0]?.amount !== 0))
     setErrors(blocking)
@@ -187,13 +205,21 @@ export default function ExpenseFormPage() {
         <Notice kind="info">差し戻し: {existing.history.findLast((h) => h.action === 'return')?.comment}</Notice>
       )}
       {message && <Notice kind="error">{message}</Notice>}
+      {flash && !message && <Notice kind="ok">{flash}</Notice>}
+      {trip && (
+        <Notice kind="info">
+          出張「<Link to={`/trips/${trip.id}`} className="underline">{trip.destination}</Link>」の精算です。日当・宿泊費は旅費規程で入っています。交通費などは「明細を足す」で入れてください。
+        </Notice>
+      )}
       <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
         <Card>
           <Field label="目的(件名)" error={errors.find((e) => e.field === 'title')?.message}>
             <input className={inputCls} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="例: 取引先訪問(横浜)" />
           </Field>
           <div className="mt-5 space-y-4">
-            {lines.map((l, i) => (
+            {lines.map((l, i) => categoryOf(l.category).isTravelAllowance ? (
+              <AutoLineView key={l.id} index={i} line={toLine(l)} settings={settings} />
+            ) : (
               <LineEditor
                 key={l.id} index={i} value={l} errors={errors} settings={settings} canRemove={lines.length > 1}
                 onChange={(next) => updateLine(i, next)} onRemove={() => removeLine(i)} onAttach={(f) => void attach(l.id, f)}
