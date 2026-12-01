@@ -2,6 +2,7 @@
 // 業務データの型(会社・社員・会社の設定)
 //   どの業務データも companyId を持つ。読むときは必ず会社で絞る(src/data/scope.ts)
 // ============================================================
+import { DEFAULT_TRAVEL_POLICY, type TravelPolicy } from './travel'
 
 export interface Company {
   id: string
@@ -15,16 +16,24 @@ export interface CompanySettings {
   upperApprovalThreshold: number
   /** インボイスの少額特例(税込 1 万円未満は適格請求書なしで控除)の対象の会社か */
   smallAmountSpecial: boolean
+  /** 旅費規程(旅費の区分ごとの日当・宿泊費、日帰りの日当の割合) */
+  travel: TravelPolicy
 }
 
-export const DEFAULT_COMPANY_SETTINGS: CompanySettings = { upperApprovalThreshold: 50_000, smallAmountSpecial: true }
+export const DEFAULT_COMPANY_SETTINGS: CompanySettings = {
+  upperApprovalThreshold: 50_000,
+  smallAmountSpecial: true,
+  travel: structuredClone(DEFAULT_TRAVEL_POLICY),
+}
 
 export interface Employee {
   id: string
   companyId: string
   name: string
-  /** 役職(日当・宿泊費の区分などに使う) */
+  /** 役職(画面に出す名前) */
   title: string
+  /** 旅費の区分(旅費規程の区分の ID。日当・宿泊費が決まる)。無ければ規程の最後の区分 */
+  travelGradeId: string | null
   /** 上長の社員 ID。承認の「上長」の段はこの人に回る。いなければ null */
   managerId: string | null
   /** 経理の担当か(経理の確認・仕訳 CSV) */

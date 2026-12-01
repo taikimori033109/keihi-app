@@ -117,8 +117,8 @@ describe('立替経費の流れ', () => {
   it('承認のメニューに、自分の番の件数が出る', async () => {
     renderApp()
     await actAs('e-m-sales-mgr')
-    // 初期データ: 部長の番は x-m-001(電車)だけ
-    expect(await screen.findByLabelText('あなたの番 1 件')).toBeTruthy()
+    // 初期データ: 部長の番は x-m-001(横浜の訪問)・x-m-007(大阪の出張精算)・t-m-002(名古屋の出張申請)
+    expect(await screen.findByLabelText('あなたの番 3 件')).toBeTruthy()
     await actAs('e-m-ceo')
     expect(await screen.findByLabelText('あなたの番 1 件')).toBeTruthy() // x-m-002(5 万円以上の会食)
     await actAs('e-m-sales-1')

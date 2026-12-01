@@ -1,7 +1,8 @@
 // ============================================================
-// 会社の設定の確認と変更(管理者だけが変えられる)
+// 会社の設定の確認と変更(管理者だけが変えられる): 承認の金額・少額特例・旅費規程
 // ============================================================
 import type { CompanySettings, Employee } from './types'
+import { validateTravelPolicy } from './travel'
 
 export const THRESHOLD_MAX = 10_000_000
 
@@ -12,6 +13,7 @@ export function validateSettings(s: CompanySettings): SettingsError[] {
   if (!Number.isInteger(s.upperApprovalThreshold) || s.upperApprovalThreshold < 1 || s.upperApprovalThreshold > THRESHOLD_MAX) {
     errors.push({ field: 'upperApprovalThreshold', message: '金額は 1 円から 1,000 万円までの整数で入れてください' })
   }
+  for (const e of validateTravelPolicy(s.travel)) errors.push({ field: 'travel', message: e.message })
   return errors
 }
 

@@ -12,7 +12,7 @@ const navClass = ({ isActive }: { isActive: boolean }) =>
 
 export default function Layout() {
   const { data, session, view, me, switchCompany, switchEmployee } = useApp()
-  const turns = view.expenses.filter((x) => isMyTurn(x, me, view.employees)).length
+  const turns = [...view.expenses, ...view.trips].filter((x) => isMyTurn(x, me, view.employees)).length
   return (
     <div className="min-h-screen">
       <header className="border-b border-slate-200 bg-white">

@@ -5,7 +5,7 @@
 import { deductionOf, INVOICE_NUMBER_PATTERN, type Deduction, type TaxCategory } from './invoice'
 import type { CompanySettings } from './types'
 
-export type ExpenseCategoryId = 'train' | 'taxi' | 'meeting' | 'entertainment' | 'supplies' | 'communication' | 'books' | 'other'
+export type ExpenseCategoryId = 'train' | 'taxi' | 'meeting' | 'entertainment' | 'supplies' | 'communication' | 'books' | 'other' | 'dailyAllowance' | 'lodging'
 
 export interface ExpenseCategory {
   id: ExpenseCategoryId
@@ -14,21 +14,28 @@ export interface ExpenseCategory {
   defaultTax: TaxCategory
   /** 公共交通機関の運賃か(3 万円未満なら適格請求書が要らない) */
   isPublicTransport: boolean
+  /** 旅費規程で決まる出張の日当・宿泊費か(出張の精算で自動で入る。手では選べない・直せない) */
+  isTravelAllowance: boolean
 }
 
 export const EXPENSE_CATEGORIES: readonly ExpenseCategory[] = [
-  { id: 'train', label: '電車・バス', defaultTax: 'standard10', isPublicTransport: true },
-  { id: 'taxi', label: 'タクシー', defaultTax: 'standard10', isPublicTransport: false },
-  { id: 'meeting', label: '会議費', defaultTax: 'standard10', isPublicTransport: false },
-  { id: 'entertainment', label: '接待交際費', defaultTax: 'standard10', isPublicTransport: false },
-  { id: 'supplies', label: '消耗品費', defaultTax: 'standard10', isPublicTransport: false },
-  { id: 'communication', label: '通信費', defaultTax: 'standard10', isPublicTransport: false },
-  { id: 'books', label: '新聞図書費', defaultTax: 'standard10', isPublicTransport: false },
-  { id: 'other', label: 'その他', defaultTax: 'standard10', isPublicTransport: false },
+  { id: 'train', label: '電車・バス', defaultTax: 'standard10', isPublicTransport: true, isTravelAllowance: false },
+  { id: 'taxi', label: 'タクシー', defaultTax: 'standard10', isPublicTransport: false, isTravelAllowance: false },
+  { id: 'meeting', label: '会議費', defaultTax: 'standard10', isPublicTransport: false, isTravelAllowance: false },
+  { id: 'entertainment', label: '接待交際費', defaultTax: 'standard10', isPublicTransport: false, isTravelAllowance: false },
+  { id: 'supplies', label: '消耗品費', defaultTax: 'standard10', isPublicTransport: false, isTravelAllowance: false },
+  { id: 'communication', label: '通信費', defaultTax: 'standard10', isPublicTransport: false, isTravelAllowance: false },
+  { id: 'books', label: '新聞図書費', defaultTax: 'standard10', isPublicTransport: false, isTravelAllowance: false },
+  { id: 'other', label: 'その他', defaultTax: 'standard10', isPublicTransport: false, isTravelAllowance: false },
+  { id: 'dailyAllowance', label: '出張日当', defaultTax: 'standard10', isPublicTransport: false, isTravelAllowance: true },
+  { id: 'lodging', label: '宿泊費(定額)', defaultTax: 'standard10', isPublicTransport: false, isTravelAllowance: true },
 ]
 
+/** 入力のときに選べる種類(日当・宿泊費は出張の精算で自動で入るので除く) */
+export const SELECTABLE_CATEGORIES: readonly ExpenseCategory[] = EXPENSE_CATEGORIES.filter((c) => !c.isTravelAllowance)
+
 export function categoryOf(id: ExpenseCategoryId): ExpenseCategory {
-  return EXPENSE_CATEGORIES.find((c) => c.id === id) ?? EXPENSE_CATEGORIES[EXPENSE_CATEGORIES.length - 1]
+  return EXPENSE_CATEGORIES.find((c) => c.id === id) ?? EXPENSE_CATEGORIES.find((c) => c.id === 'other')!
 }
 
 /** 下書き・承認待ち・差し戻し・承認済み */
@@ -101,6 +108,8 @@ export interface Expense {
   /** 何のための支払いか(申請の件名) */
   title: string
   lines: ExpenseLine[]
+  /** 出張の精算なら、その出張申請の ID。ふつうの立替経費は null */
+  tripId: string | null
   status: ExpenseStatus
   /** 申請したときに決めた承認の段(あとで組織が変わっても変えない) */
   route: ApprovalStep[]
@@ -133,7 +142,8 @@ export function expenseDateRange(x: Pick<Expense, 'lines'>): { from: string; to:
 export function expenseDeduction(x: Pick<Expense, 'lines'>, settings: CompanySettings): { lines: Deduction[]; tax: number; deductible: number } {
   const lines = x.lines.map((l) => deductionOf({
     date: l.date, amount: l.amount, taxCategory: l.taxCategory, invoiceNumber: l.invoiceNumber,
-    isPublicTransport: categoryOf(l.category).isPublicTransport, smallAmountSpecial: settings.smallAmountSpecial,
+    isPublicTransport: categoryOf(l.category).isPublicTransport, isTravelAllowance: categoryOf(l.category).isTravelAllowance,
+    smallAmountSpecial: settings.smallAmountSpecial,
   }))
   return { lines, tax: lines.reduce((s, d) => s + d.tax, 0), deductible: lines.reduce((s, d) => s + d.deductible, 0) }
 }
@@ -144,7 +154,7 @@ export type LineField = 'date' | 'payee' | 'amount' | 'invoiceNumber'
 export interface InputError { line: number | null; field: LineField | 'title' | 'lines'; message: string }
 
 /** 入力の確認(申請するとき)。問題が無ければ空の配列 */
-export function validateExpenseInput(input: ExpenseInput, today: string): InputError[] {
+export function validateExpenseInput(input: ExpenseInput & { tripId?: string | null }, today: string): InputError[] {
   const errors: InputError[] = []
   if (!input.title.trim()) errors.push({ line: null, field: 'title', message: '目的(件名)を入れてください' })
   if (input.lines.length === 0) errors.push({ line: null, field: 'lines', message: '明細を 1 件以上入れてください' })
@@ -157,6 +167,7 @@ export function validateExpenseInput(input: ExpenseInput, today: string): InputE
     if (!Number.isInteger(l.amount) || l.amount <= 0) err('amount', '金額は 1 円以上の整数で入れてください')
     else if (l.amount > 10_000_000) err('amount', '金額が大きすぎます(1,000 万円まで)')
     if (l.invoiceNumber !== null && !INVOICE_NUMBER_PATTERN.test(l.invoiceNumber)) err('invoiceNumber', '登録番号は T と 13 桁の数字です')
+    if (categoryOf(l.category).isTravelAllowance && !input.tripId) errors.push({ line: i, field: 'lines', message: `明細 ${i + 1}: 日当・宿泊費は出張の精算でだけ使えます` })
   })
   if (errors.length === 0 && expenseTotal(input) > 10_000_000) errors.push({ line: null, field: 'lines', message: '合計が大きすぎます(1,000 万円まで)' })
   return errors

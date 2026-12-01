@@ -8,6 +8,7 @@ import { exportJson, importJson } from '@/data/transfer'
 import { seedData, seedFiles } from '@/data/seed'
 import { companyView, inCompany } from '@/data/scope'
 import { DEFAULT_COMPANY_SETTINGS, rolesOf } from '@/domain/types'
+import { DEFAULT_TRAVEL_POLICY } from '@/domain/travel'
 import { expenseReceiptIds } from '@/domain/expense'
 import type { StoredFile } from '@/data/schema'
 
@@ -26,7 +27,21 @@ describe('migrate(版の変換)', () => {
       id: 'x1', companyId: 'c1', applicantId: 'e1', title: '訪問', status: 'pending',
       route: [{ kind: 'accounting', approverId: null }], currentStep: 0, history: [], createdAt: 'a', updatedAt: 'b',
       lines: [{ id: 'x1-1', date: '2026-11-01', category: 'train', payee: '架空鉄道', memo: '', amount: 500, taxCategory: 'standard10', invoiceNumber: null, receiptIds: ['f1'] }],
+      tripId: null,
     }])
+  })
+  it('版 3 は、会社に既定の旅費規程、社員に旅費の区分(未設定)、立替経費に出張なし、出張申請を空で足す', () => {
+    const v3 = {
+      version: 3,
+      companies: [{ id: 'c1', name: '会社', settings: { upperApprovalThreshold: 30_000, smallAmountSpecial: false } }],
+      employees: [{ id: 'e1', companyId: 'c1', name: '社員', title: '一般', managerId: null, isAccounting: false, isAdmin: false }],
+      expenses: [{ id: 'x1', companyId: 'c1', title: 't', lines: [] }],
+    }
+    const d = migrate(v3)
+    expect(d.companies[0].settings).toEqual({ upperApprovalThreshold: 30_000, smallAmountSpecial: false, travel: DEFAULT_TRAVEL_POLICY })
+    expect(d.employees[0].travelGradeId).toBeNull()
+    expect(d.expenses[0].tripId).toBeNull()
+    expect(d.trips).toEqual([])
   })
   it('版 1 は、会社に既定の設定を入れ、立替経費を空で足して今の版にする', () => {
     const v1 = { version: 1, companies: [{ id: 'c1', name: '会社' }], employees: [] }
@@ -35,10 +50,11 @@ describe('migrate(版の変換)', () => {
       companies: [{ id: 'c1', name: '会社', settings: DEFAULT_COMPANY_SETTINGS }],
       employees: [],
       expenses: [],
+      trips: [],
     })
   })
-  it('形が違う・版がない・新しすぎる版・版 2 で立替経費が無いものは DataFormatError', () => {
-    for (const bad of [null, 1, [], {}, { version: 0 }, { version: 1.5, companies: [], employees: [] }, { version: 1 }, { version: 2, companies: [], employees: [] }, { version: DATA_VERSION + 1, companies: [], employees: [], expenses: [] }]) {
+  it('形が違う・版がない・新しすぎる版・立替経費や出張申請の一覧が無いものは DataFormatError', () => {
+    for (const bad of [null, 1, [], {}, { version: 0 }, { version: 1.5, companies: [], employees: [] }, { version: 1 }, { version: 2, companies: [], employees: [] }, { version: 4, companies: [], employees: [], expenses: [] }, { version: DATA_VERSION + 1, companies: [], employees: [], expenses: [], trips: [] }]) {
       expect(() => migrate(bad), JSON.stringify(bad)).toThrow(DataFormatError)
     }
   })
@@ -140,7 +156,7 @@ describe('会社ごとの絞り込み', () => {
     }
   })
   it('無い会社なら、会社も社員も無い', () => {
-    expect(companyView(seedData(), 'nope')).toEqual({ company: null, employees: [], expenses: [] })
+    expect(companyView(seedData(), 'nope')).toEqual({ company: null, employees: [], expenses: [], trips: [] })
   })
 })
 

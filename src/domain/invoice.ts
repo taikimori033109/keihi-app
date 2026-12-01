@@ -1,7 +1,7 @@
 // ============================================================
 // インボイス制度(適格請求書)と消費税の計算
 //   ・登録番号の形の確認
-//   ・仕入税額控除の割合(適格請求書が無い仕入れの経過措置・少額特例・帳簿のみの保存で足りる取引)
+//   ・仕入税額控除の割合(適格請求書が無い仕入れの経過措置・少額特例・帳簿のみの保存で足りる取引〔公共交通機関・出張旅費等〕)
 //   ・税込金額から消費税額・控除できる税額を出す
 //   金額はすべて円の整数。端数は切り捨て
 // ============================================================
@@ -56,6 +56,7 @@ export const SMALL_AMOUNT_SPECIAL = { until: '2029-09-30', belowAmount: 10_000 }
 export const PUBLIC_TRANSPORT_EXEMPT_BELOW = 30_000
 
 export type DeductionBasis =
+  | 'travelAllowance'    // 出張旅費等の特例(旅費規程の日当・宿泊費)
   | 'qualified'          // 適格請求書あり(登録番号あり)
   | 'publicTransport'    // 公共交通機関の 3 万円未満
   | 'smallAmount'        // 少額特例
@@ -64,6 +65,7 @@ export type DeductionBasis =
   | 'notTaxable'         // 税がかからない取引
 
 export const DEDUCTION_BASIS_LABEL: Record<DeductionBasis, string> = {
+  travelAllowance: '出張旅費等の特例',
   qualified: '適格請求書',
   publicTransport: '公共交通機関(3 万円未満)',
   smallAmount: '少額特例(1 万円未満)',
@@ -82,6 +84,8 @@ export interface DeductionInput {
   invoiceNumber: string | null
   /** 公共交通機関の運賃か(経費の種類で決まる) */
   isPublicTransport: boolean
+  /** 旅費規程にもとづく出張の日当・宿泊費か(出張旅費等の特例で、適格請求書が無くても全額を控除できる) */
+  isTravelAllowance?: boolean
   /** 会社が少額特例の対象か(基準期間の課税売上高が 1 億円以下など。会社の設定) */
   smallAmountSpecial: boolean
 }
@@ -107,6 +111,7 @@ export function deductionOf(input: DeductionInput): Deduction {
   const result = (basis: DeductionBasis, percent: number): Deduction => ({ basis, percent, tax, deductible: Math.floor((tax * percent) / 100) })
 
   if (input.taxCategory === 'none') return result('notTaxable', 0)
+  if (input.isTravelAllowance) return result('travelAllowance', 100)
   if (input.invoiceNumber !== null && isValidInvoiceNumber(input.invoiceNumber)) return result('qualified', 100)
   if (input.isPublicTransport && input.amount < PUBLIC_TRANSPORT_EXEMPT_BELOW) return result('publicTransport', 100)
   if (input.smallAmountSpecial && input.amount < SMALL_AMOUNT_SPECIAL.belowAmount && input.date <= SMALL_AMOUNT_SPECIAL.until) {

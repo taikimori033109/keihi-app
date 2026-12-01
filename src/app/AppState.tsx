@@ -10,7 +10,8 @@ import { seedData, seedFiles } from '@/data/seed'
 import type { Repository } from '@/data/repository'
 import { exportJson, importJson } from '@/data/transfer'
 import { approve, FlowError, isEditable, returnToApplicant, submit, withdraw } from '@/domain/approval'
-import { expenseReceiptIds, type Expense, type ExpenseInput } from '@/domain/expense'
+import { categoryOf, expenseReceiptIds, type Expense, type ExpenseInput } from '@/domain/expense'
+import { canStartSettlement, settlementAutoLines, submitTrip, type Trip, type TripInput } from '@/domain/travel'
 import type { CompanySettings, Employee } from '@/domain/types'
 import { canEditSettings, validateSettings } from '@/domain/settings'
 import { fixSession, loadSession, saveSession, type Session } from './session'
@@ -39,6 +40,15 @@ interface AppState {
   getFiles(ids: readonly string[]): Promise<StoredFile[]>
   /** 会社の設定を変える(管理者だけ) */
   updateSettings(settings: CompanySettings): Promise<void>
+  /** 出張申請の下書きを保存する(id が null なら新しく作る)。ID を返す */
+  saveTripDraft(id: string | null, input: TripInput): Promise<string>
+  deleteTripDraft(id: string): Promise<void>
+  submitTrip(id: string): Promise<void>
+  approveTrip(id: string, comment: string): Promise<void>
+  returnTrip(id: string, comment: string): Promise<void>
+  withdrawTrip(id: string): Promise<void>
+  /** 承認済みの出張の精算(日当・宿泊費の明細が入った立替経費の下書き)を作り、その ID を返す */
+  startSettlement(tripId: string): Promise<string>
 }
 
 const Ctx = createContext<AppState | null>(null)
@@ -110,19 +120,29 @@ export function AppStateProvider({ repo, children }: { repo: Repository; childre
     commit({ data, session, notice: null })
   }, [repo, commit])
 
-  /** 申請 1 件を変えて保存する。変える関数が FlowError を投げたら、何も保存しない */
-  const updateExpense = useCallback(async (id: string, change: (x: Expense, ctx: { me: Employee; view: CompanyView; now: Date }) => Expense) => {
+  /** 申請 1 件(立替経費・出張申請)を変えて保存する。変える関数が FlowError を投げたら、何も保存しない */
+  const updateItem = useCallback(async <K extends 'expenses' | 'trips'>(
+    kind: K, id: string, change: (x: AppData[K][number], ctx: { me: Employee; view: CompanyView; now: Date }) => AppData[K][number],
+  ) => {
     const cur = latest.current
     if (!cur) return
     const view = companyView(cur.data, cur.session.companyId)
     const me = view.employees.find((e) => e.id === cur.session.employeeId)
-    const target = view.expenses.find((x) => x.id === id)
+    const target = (view[kind] as AppData[K][number][]).find((x) => x.id === id)
     if (!me || !target) throw new FlowError('申請が見つかりません')
     const changed = change(target, { me, view, now: new Date() })
-    const data = { ...cur.data, expenses: cur.data.expenses.map((x) => (x.id === id ? changed : x)) }
+    const data = { ...cur.data, [kind]: (cur.data[kind] as AppData[K][number][]).map((x) => (x.id === id ? changed : x)) }
     await repo.save(data)
     commit({ ...cur, data })
   }, [repo, commit])
+  const updateExpense = useCallback(
+    (id: string, change: (x: Expense, ctx: { me: Employee; view: CompanyView; now: Date }) => Expense) => updateItem('expenses', id, change),
+    [updateItem],
+  )
+  const updateTrip = useCallback(
+    (id: string, change: (x: Trip, ctx: { me: Employee; view: CompanyView; now: Date }) => Trip) => updateItem('trips', id, change),
+    [updateItem],
+  )
 
   const value = useMemo<AppState | null>(() => {
     if (!state) return null
@@ -148,7 +168,8 @@ export function AppStateProvider({ repo, children }: { repo: Repository; childre
         const now = new Date().toISOString()
         if (id === null) {
           const created: Expense = {
-            id: newId('x'), companyId: session.companyId, applicantId: me.id, title: input.title, lines: input.lines,
+            id: newId('x'), companyId: session.companyId, applicantId: me.id, title: input.title,
+            lines: input.lines.filter((l) => !categoryOf(l.category).isTravelAllowance), tripId: null,
             status: 'draft', route: [], currentStep: 0, history: [], createdAt: now, updatedAt: now,
           }
           const nextData = { ...cur.data, expenses: [...cur.data.expenses, created] }
@@ -160,9 +181,11 @@ export function AppStateProvider({ repo, children }: { repo: Repository; childre
         await updateExpense(id, (x, { me: actor }) => {
           if (x.applicantId !== actor.id) throw new FlowError('直せるのは申請者本人だけです')
           if (!isEditable(x)) throw new FlowError('下書き・差し戻しの申請だけ直せます')
-          const kept = new Set(expenseReceiptIds(input))
+          // 日当・宿泊費の明細は旅費規程で決まるので、画面から来た値ではなく保存済みのものを残す
+          const lines = [...x.lines.filter((l) => categoryOf(l.category).isTravelAllowance), ...input.lines.filter((l) => !categoryOf(l.category).isTravelAllowance)]
+          const kept = new Set(expenseReceiptIds({ lines }))
           removed = expenseReceiptIds(x).filter((r) => !kept.has(r))
-          return { ...x, title: input.title, lines: input.lines, updatedAt: now }
+          return { ...x, title: input.title, lines, updatedAt: now }
         })
         if (removed.length > 0) await repo.deleteFiles(removed)
         return id
@@ -188,6 +211,59 @@ export function AppStateProvider({ repo, children }: { repo: Repository; childre
         return id
       },
       getFiles: async (ids) => (await repo.getFiles(ids)).filter((f) => f.companyId === session.companyId),
+      saveTripDraft: async (id, input) => {
+        const cur = latest.current
+        if (!cur) throw new FlowError('読み込み中です')
+        const now = new Date().toISOString()
+        if (id === null) {
+          const created: Trip = {
+            id: newId('t'), companyId: session.companyId, applicantId: me.id, ...input,
+            status: 'draft', route: [], currentStep: 0, history: [], createdAt: now, updatedAt: now,
+          }
+          const nextData = { ...cur.data, trips: [...cur.data.trips, created] }
+          await repo.save(nextData)
+          commit({ ...cur, data: nextData })
+          return created.id
+        }
+        await updateTrip(id, (t, { me: actor }) => {
+          if (t.applicantId !== actor.id) throw new FlowError('直せるのは申請者本人だけです')
+          if (!isEditable(t)) throw new FlowError('下書き・差し戻しの申請だけ直せます')
+          return { ...t, ...input, updatedAt: now }
+        })
+        return id
+      },
+      deleteTripDraft: async (id) => {
+        const cur = latest.current
+        if (!cur) return
+        const target = companyView(cur.data, cur.session.companyId).trips.find((t) => t.id === id)
+        if (!target || target.applicantId !== cur.session.employeeId || target.status !== 'draft') throw new FlowError('消せるのは自分の下書きだけです')
+        const nextData = { ...cur.data, trips: cur.data.trips.filter((t) => t.id !== id) }
+        await repo.save(nextData)
+        commit({ ...cur, data: nextData })
+      },
+      submitTrip: (id) => updateTrip(id, (t, c) => submitTrip(t, c.me, c.view.employees, settings(), c.now)),
+      approveTrip: (id, comment) => updateTrip(id, (t, c) => approve(t, c.me, c.view.employees, c.now, comment)),
+      returnTrip: (id, comment) => updateTrip(id, (t, c) => returnToApplicant(t, c.me, c.view.employees, c.now, comment)),
+      withdrawTrip: (id) => updateTrip(id, (t, c) => withdraw(t, c.me, c.now)),
+      startSettlement: async (tripId) => {
+        const cur = latest.current
+        if (!cur) throw new FlowError('読み込み中です')
+        const view = companyView(cur.data, cur.session.companyId)
+        const actor = view.employees.find((e) => e.id === cur.session.employeeId)
+        const trip = view.trips.find((t) => t.id === tripId)
+        if (!actor || !trip || !view.company) throw new FlowError('出張申請が見つかりません')
+        if (!canStartSettlement(trip, actor, view.expenses)) throw new FlowError('精算できるのは、承認済みで、まだ精算していない自分の出張だけです')
+        const now = new Date().toISOString()
+        const created: Expense = {
+          id: newId('x'), companyId: trip.companyId, applicantId: actor.id, title: `出張精算: ${trip.destination}`,
+          lines: settlementAutoLines(trip, view.company.settings.travel, actor.travelGradeId, () => newId('l')), tripId: trip.id,
+          status: 'draft', route: [], currentStep: 0, history: [], createdAt: now, updatedAt: now,
+        }
+        const nextData = { ...cur.data, expenses: [...cur.data.expenses, created] }
+        await repo.save(nextData)
+        commit({ ...cur, data: nextData })
+        return created.id
+      },
       updateSettings: async (next) => {
         const cur = latest.current
         if (!cur) return
@@ -200,7 +276,7 @@ export function AppStateProvider({ repo, children }: { repo: Repository; childre
         commit({ ...cur, data: nextData })
       },
     }
-  }, [state, repo, setSession, replaceData, updateExpense, commit])
+  }, [state, repo, setSession, replaceData, updateExpense, updateTrip, commit])
 
   if (error) return <p className="p-6 text-red-700">{error}</p>
   if (!value) return <p className="p-6 text-slate-500">読み込み中…</p>

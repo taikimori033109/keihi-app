@@ -9,12 +9,13 @@ import { createMemoryRepository } from '@/data/repository'
 import type { AppData } from '@/data/schema'
 import { validateSettings, canEditSettings } from '@/domain/settings'
 import { seedData } from '@/data/seed'
+import { DEFAULT_TRAVEL_POLICY } from '@/domain/travel'
 
 afterEach(() => { cleanup(); localStorage.clear(); window.location.hash = '' })
 
 describe('設定の確認(src/domain/settings.ts)', () => {
   it('金額は 1 円〜1,000 万円の整数', () => {
-    const ok = { upperApprovalThreshold: 50_000, smallAmountSpecial: false }
+    const ok = { upperApprovalThreshold: 50_000, smallAmountSpecial: false, travel: DEFAULT_TRAVEL_POLICY }
     expect(validateSettings(ok)).toEqual([])
     for (const bad of [0, -1, 1.5, 10_000_001, Number.NaN]) expect(validateSettings({ ...ok, upperApprovalThreshold: bad }), String(bad)).toHaveLength(1)
   })

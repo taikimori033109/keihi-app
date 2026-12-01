@@ -4,17 +4,20 @@
 //   版 1: 会社・社員
 //   版 2: 会社に設定(承認の金額・少額特例)、立替経費
 //   版 3: 立替経費を「件名 + 複数の明細」にする
+//   版 4: 出張(会社の旅費規程・社員の旅費の区分・出張申請・立替経費から出張への結びつき)
 // ============================================================
 import { DEFAULT_COMPANY_SETTINGS, type Company, type Employee } from '@/domain/types'
 import type { Expense } from '@/domain/expense'
+import { DEFAULT_TRAVEL_POLICY, type Trip } from '@/domain/travel'
 
-export const DATA_VERSION = 3
+export const DATA_VERSION = 4
 
 export interface AppData {
   version: number
   companies: Company[]
   employees: Employee[]
   expenses: Expense[]
+  trips: Trip[]
 }
 
 /** 領収書などの添付ファイル。重いので AppData とは別に保存する(src/data/repository.ts) */
@@ -57,6 +60,17 @@ function v2to3(raw: Record<string, unknown>): Record<string, unknown> {
   return { ...raw, version: 3, expenses }
 }
 
+/** 版 3 → 4: 会社に既定の旅費規程、社員に旅費の区分(未設定 = 規程の最後の区分)、立替経費に出張の結びつき(なし)、出張申請を空で */
+function v3to4(raw: Record<string, unknown>): Record<string, unknown> {
+  if (!Array.isArray(raw.expenses)) return raw
+  const companies = (raw.companies as Record<string, unknown>[]).map((c) => ({
+    ...c, settings: { ...(c.settings as object), travel: structuredClone(DEFAULT_TRAVEL_POLICY) },
+  }))
+  const employees = (raw.employees as Record<string, unknown>[]).map((e) => ({ ...e, travelGradeId: null }))
+  const expenses = (raw.expenses as Record<string, unknown>[]).map((x) => ({ ...x, tripId: null }))
+  return { ...raw, version: 4, companies, employees, expenses, trips: [] }
+}
+
 /** 保存されていた値・読み込んだ JSON を、今の版の AppData にする。読めない形なら DataFormatError */
 export function migrate(raw: unknown): AppData {
   if (!isObject(raw)) throw new DataFormatError('データの形が正しくありません')
@@ -68,10 +82,15 @@ export function migrate(raw: unknown): AppData {
   let cur = raw
   if (cur.version === 1) cur = v1to2(cur)
   if (cur.version === 2) cur = v2to3(cur)
+  if (cur.version === 3) cur = v3to4(cur)
   // 版を上げたら、ここに「版 n → n+1」の変換を順に足す
 
   if (!Array.isArray(cur.expenses)) throw new DataFormatError('立替経費の一覧がありません')
-  return { version: DATA_VERSION, companies: cur.companies as Company[], employees: cur.employees as Employee[], expenses: cur.expenses as Expense[] }
+  if (!Array.isArray(cur.trips)) throw new DataFormatError('出張申請の一覧がありません')
+  return {
+    version: DATA_VERSION, companies: cur.companies as Company[], employees: cur.employees as Employee[],
+    expenses: cur.expenses as Expense[], trips: cur.trips as Trip[],
+  }
 }
 
 /** 添付ファイルの一覧として読めるものだけを残す(読み込んだ JSON 用) */

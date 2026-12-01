@@ -1,5 +1,5 @@
 // ============================================================
-// 会社の設定(管理者だけ): 上長の上長の承認が要る金額・インボイスの少額特例
+// 会社の設定(管理者だけ): 上長の上長の承認が要る金額・インボイスの少額特例・旅費規程
 //   変えた設定は、これから申請するものに効く(承認待ちの申請の経路は変えない)
 // ============================================================
 import { useState } from 'react'
@@ -8,20 +8,39 @@ import { Button, Card, Notice } from '@/components/ui'
 import { canEditSettings, validateSettings } from '@/domain/settings'
 import { SMALL_AMOUNT_SPECIAL } from '@/domain/invoice'
 
+/** 金額の入力(全角・カンマ・「円」を許す)を整数にする。空なら NaN(確認で弾く) */
+const toInt = (v: string) => {
+  const t = v.normalize('NFKC').replace(/[,\s円%]/g, '')
+  return t === '' ? Number.NaN : Number(t)
+}
+
+const inputCls = 'w-full rounded-md border border-slate-300 px-3 py-2'
+
 export default function SettingsPage() {
   const { view, me, updateSettings } = useApp()
   const company = view.company!
   const [threshold, setThreshold] = useState(String(company.settings.upperApprovalThreshold))
   const [smallAmount, setSmallAmount] = useState(company.settings.smallAmountSpecial)
+  const [grades, setGrades] = useState(() => company.settings.travel.grades.map((g) => ({ ...g, dailyAllowance: String(g.dailyAllowance), lodging: String(g.lodging) })))
+  const [dayTripPercent, setDayTripPercent] = useState(String(company.settings.travel.dayTripPercent))
   const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null)
 
   if (!canEditSettings(me, company.id)) {
     return <Notice kind="error">会社の設定を変えられるのは管理者だけです。上の「操作する人」を管理者に切り替えてください。</Notice>
   }
 
+  const setGrade = (i: number, k: 'label' | 'dailyAllowance' | 'lodging', v: string) => setGrades((gs) => gs.map((g, n) => (n === i ? { ...g, [k]: v } : g)))
+
   const save = async () => {
     const amount = threshold.normalize('NFKC').replace(/[,\s円]/g, '')
-    const next = { upperApprovalThreshold: amount === '' ? 0 : Number(amount), smallAmountSpecial: smallAmount }
+    const next = {
+      upperApprovalThreshold: amount === '' ? 0 : Number(amount),
+      smallAmountSpecial: smallAmount,
+      travel: {
+        grades: grades.map((g) => ({ id: g.id, label: g.label.trim(), dailyAllowance: toInt(g.dailyAllowance), lodging: toInt(g.lodging) })),
+        dayTripPercent: toInt(dayTripPercent),
+      },
+    }
     const errors = validateSettings(next)
     if (errors.length > 0) { setMessage({ kind: 'error', text: errors[0].message }); return }
     try {
@@ -40,7 +59,7 @@ export default function SettingsPage() {
         <div className="space-y-5 text-sm">
           <label className="block max-w-xs">
             <span className="font-medium text-slate-700">上長の上長の承認が要る金額(税込・以上)</span>
-            <input className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2" inputMode="numeric" value={threshold} onChange={(e) => setThreshold(e.target.value)} />
+            <input className={`mt-1 ${inputCls}`} inputMode="numeric" value={threshold} onChange={(e) => setThreshold(e.target.value)} />
           </label>
           <label className="flex items-start gap-2">
             <input type="checkbox" className="mt-1" checked={smallAmount} onChange={(e) => setSmallAmount(e.target.checked)} />
@@ -52,9 +71,33 @@ export default function SettingsPage() {
               </span>
             </span>
           </label>
-          <Button onClick={() => void save()}>保存する</Button>
         </div>
       </Card>
+      <Card title="旅費規程(国内出張)">
+        <p className="mb-3 text-sm text-slate-600">旅費の区分ごとの日当(1 日)と宿泊費(1 泊・定額)です。社員の区分で、出張の概算と精算の金額が決まります。</p>
+        <div className="overflow-x-auto">
+          <table className="w-full max-w-xl text-sm">
+            <thead className="text-left text-xs text-slate-500">
+              <tr><th className="py-1 pr-2 font-medium">区分</th><th className="py-1 pr-2 font-medium">日当(円)</th><th className="py-1 font-medium">宿泊費(円)</th></tr>
+            </thead>
+            <tbody>
+              {grades.map((g, i) => (
+                <tr key={g.id}>
+                  <td className="py-1 pr-2"><input aria-label={`区分 ${i + 1} の名前`} className={inputCls} value={g.label} onChange={(e) => setGrade(i, 'label', e.target.value)} /></td>
+                  <td className="py-1 pr-2"><input aria-label={`${g.label}の日当`} inputMode="numeric" className={inputCls} value={g.dailyAllowance} onChange={(e) => setGrade(i, 'dailyAllowance', e.target.value)} /></td>
+                  <td className="py-1"><input aria-label={`${g.label}の宿泊費`} inputMode="numeric" className={inputCls} value={g.lodging} onChange={(e) => setGrade(i, 'lodging', e.target.value)} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <label className="mt-4 block max-w-xs text-sm">
+          <span className="font-medium text-slate-700">日帰りの日当の割合(%)</span>
+          <input className={`mt-1 ${inputCls}`} inputMode="numeric" value={dayTripPercent} onChange={(e) => setDayTripPercent(e.target.value)} />
+        </label>
+        <p className="mt-3 text-xs text-slate-500">規程にもとづく日当・宿泊費は「出張旅費等の特例」で、適格請求書が無くても全額を控除します。</p>
+      </Card>
+      <Button onClick={() => void save()}>保存する</Button>
     </div>
   )
 }
