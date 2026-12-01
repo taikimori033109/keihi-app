@@ -15,3 +15,9 @@
 - 業務データは必ず `companyId` を持ち、画面に出すときは `src/data/scope.ts` で会社ごとに絞る
 - 保存するデータの形を変えるときは `DATA_VERSION` を上げ、`migrate` に古い版からの変換を足す
 - 業務の計算(承認経路・税・仕訳など)は `src/domain/` の純粋関数にし、テストを書く
+
+## クラウド(Claude Code on the web・スマホ)で作業するとき
+
+- セッション開始時に `scripts/cloud-setup.sh` が依存を入れる(`.claude/settings.json` の SessionStart フック。ローカルでは何もしない)
+- `pnpm dev` のプレビューは見られない。確認は `pnpm typecheck`・`pnpm test`・`pnpm build` で行い、画面の確認は `main` に入って GitHub Pages に公開されてから
+- PR を作ると GitHub Actions が型チェック・テスト・ビルドを回す。作業の終わりに、ブランチ名と変更の要点を短く伝える(人がスマホの GitHub アプリで PR を作ってマージする)
