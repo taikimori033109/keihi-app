@@ -128,14 +128,14 @@ export function settlementAutoLines(trip: Trip, policy: TravelPolicy, gradeId: s
     lines.push({
       id: newId(), date: trip.startDate, category: 'dailyAllowance', payee: `旅費規程(${a.grade?.label ?? ''})`,
       memo: a.isDayTrip ? `日帰り(日当の ${policy.dayTripPercent}%)` : `${a.days} 日 × ${a.grade!.dailyAllowance.toLocaleString('ja-JP')} 円`,
-      amount: a.allowance, taxCategory: 'standard10', invoiceNumber: null, receiptIds: [],
+      amount: a.allowance, taxCategory: 'standard10', invoiceNumber: null, receiptIds: [], cardId: null,
     })
   }
   if (a.lodging > 0) {
     lines.push({
       id: newId(), date: trip.startDate, category: 'lodging', payee: `旅費規程(${a.grade?.label ?? ''})`,
       memo: `${a.nights} 泊 × ${a.grade!.lodging.toLocaleString('ja-JP')} 円`,
-      amount: a.lodging, taxCategory: 'standard10', invoiceNumber: null, receiptIds: [],
+      amount: a.lodging, taxCategory: 'standard10', invoiceNumber: null, receiptIds: [], cardId: null,
     })
   }
   return lines

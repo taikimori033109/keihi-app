@@ -15,7 +15,7 @@ const now = new Date('2026-11-30T10:00:00+09:00')
 
 const line = (amount: number, over: Partial<ExpenseLine> = {}): ExpenseLine => ({
   id: `l-${amount}`, date: '2026-11-28', category: 'meeting', payee: '喫茶ダミー', memo: '', amount, taxCategory: 'standard10',
-  invoiceNumber: null, receiptIds: [], ...over,
+  invoiceNumber: null, receiptIds: [], cardId: null, ...over,
 })
 
 const draft = (applicantId: string, amount = 3_000, over: Partial<Expense> = {}): Expense => ({

@@ -26,7 +26,7 @@ describe('migrate(版の変換)', () => {
     expect(migrate(v2).expenses).toEqual([{
       id: 'x1', companyId: 'c1', applicantId: 'e1', title: '訪問', status: 'pending',
       route: [{ kind: 'accounting', approverId: null }], currentStep: 0, history: [], createdAt: 'a', updatedAt: 'b',
-      lines: [{ id: 'x1-1', date: '2026-11-01', category: 'train', payee: '架空鉄道', memo: '', amount: 500, taxCategory: 'standard10', invoiceNumber: null, receiptIds: ['f1'] }],
+      lines: [{ id: 'x1-1', date: '2026-11-01', category: 'train', payee: '架空鉄道', memo: '', amount: 500, taxCategory: 'standard10', invoiceNumber: null, receiptIds: ['f1'], cardId: null }],
       tripId: null,
     }])
   })
@@ -43,6 +43,16 @@ describe('migrate(版の変換)', () => {
     expect(d.expenses[0].tripId).toBeNull()
     expect(d.trips).toEqual([])
   })
+  it('版 4 は、申請の明細をすべて立替(cardId なし)にし、カードとカードの明細を空で足す', () => {
+    const v4 = {
+      version: 4, companies: [], employees: [], trips: [],
+      expenses: [{ id: 'x1', companyId: 'c1', title: 't', lines: [{ id: 'l1', amount: 100 }], tripId: null }],
+    }
+    const d = migrate(v4)
+    expect(d.expenses[0].lines[0]).toEqual({ id: 'l1', amount: 100, cardId: null })
+    expect(d.cards).toEqual([])
+    expect(d.cardTransactions).toEqual([])
+  })
   it('版 1 は、会社に既定の設定を入れ、立替経費を空で足して今の版にする', () => {
     const v1 = { version: 1, companies: [{ id: 'c1', name: '会社' }], employees: [] }
     expect(migrate(v1)).toEqual({
@@ -51,10 +61,12 @@ describe('migrate(版の変換)', () => {
       employees: [],
       expenses: [],
       trips: [],
+      cards: [],
+      cardTransactions: [],
     })
   })
   it('形が違う・版がない・新しすぎる版・立替経費や出張申請の一覧が無いものは DataFormatError', () => {
-    for (const bad of [null, 1, [], {}, { version: 0 }, { version: 1.5, companies: [], employees: [] }, { version: 1 }, { version: 2, companies: [], employees: [] }, { version: 4, companies: [], employees: [], expenses: [] }, { version: DATA_VERSION + 1, companies: [], employees: [], expenses: [], trips: [] }]) {
+    for (const bad of [null, 1, [], {}, { version: 0 }, { version: 1.5, companies: [], employees: [] }, { version: 1 }, { version: 2, companies: [], employees: [] }, { version: 4, companies: [], employees: [], expenses: [] }, { version: 5, companies: [], employees: [], expenses: [], trips: [] }, { version: DATA_VERSION + 1, companies: [], employees: [], expenses: [], trips: [], cards: [], cardTransactions: [] }]) {
       expect(() => migrate(bad), JSON.stringify(bad)).toThrow(DataFormatError)
     }
   })
@@ -131,6 +143,16 @@ describe('初期データ', () => {
       for (const r of expenseReceiptIds(x)) expect(files.find((f) => f.id === r)?.companyId, `${x.id} ${r}`).toBe(x.companyId)
     }
   })
+  it('カードの名義人・カードの明細・カード払いの明細は、同じ会社のもの。カード払いの明細は名義人の申請', () => {
+    for (const c of data.cards) expect(data.employees.find((e) => e.id === c.holderId)?.companyId, c.id).toBe(c.companyId)
+    for (const t of data.cardTransactions) expect(data.cards.find((c) => c.id === t.cardId)?.companyId, t.id).toBe(t.companyId)
+    for (const x of data.expenses) for (const l of x.lines) {
+      if (!l.cardId) continue
+      const card = data.cards.find((c) => c.id === l.cardId)
+      expect(card?.companyId, l.id).toBe(x.companyId)
+      expect(card?.holderId, l.id).toBe(x.applicantId)
+    }
+  })
   it('立替経費は、下書き・承認待ち・差し戻し・承認済みがそろっている', () => {
     expect(new Set(data.expenses.map((x) => x.status))).toEqual(new Set(['draft', 'pending', 'returned', 'approved']))
   })
@@ -156,7 +178,7 @@ describe('会社ごとの絞り込み', () => {
     }
   })
   it('無い会社なら、会社も社員も無い', () => {
-    expect(companyView(seedData(), 'nope')).toEqual({ company: null, employees: [], expenses: [], trips: [] })
+    expect(companyView(seedData(), 'nope')).toEqual({ company: null, employees: [], expenses: [], trips: [], cards: [], cardTransactions: [] })
   })
 })
 

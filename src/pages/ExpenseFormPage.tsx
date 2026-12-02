@@ -38,7 +38,7 @@ const toLine = (v: LineValues): ExpenseLine => {
 const fromLine = (l: ExpenseLine): LineValues => ({ ...l, amount: String(l.amount), invoiceNumber: l.invoiceNumber ?? '' })
 
 const blankLine = (id: string, date: string): LineValues => ({
-  id, date, category: 'train', payee: '', memo: '', amount: '', taxCategory: categoryOf('train').defaultTax, invoiceNumber: '', receiptIds: [],
+  id, date, category: 'train', payee: '', memo: '', amount: '', taxCategory: categoryOf('train').defaultTax, invoiceNumber: '', receiptIds: [], cardId: null,
 })
 
 /** 入力欄の枠。名前の label は欄だけを包み、ヒントと誤りの文は外に出す(欄の名前に混ざらないように) */

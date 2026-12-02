@@ -15,6 +15,8 @@ export function companyView(data: AppData, companyId: string) {
     employees: company ? inCompany(data.employees, company.id) : [],
     expenses: company ? inCompany(data.expenses, company.id) : [],
     trips: company ? inCompany(data.trips, company.id) : [],
+    cards: company ? inCompany(data.cards, company.id) : [],
+    cardTransactions: company ? inCompany(data.cardTransactions, company.id) : [],
   }
 }
 

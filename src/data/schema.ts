@@ -5,12 +5,14 @@
 //   版 2: 会社に設定(承認の金額・少額特例)、立替経費
 //   版 3: 立替経費を「件名 + 複数の明細」にする
 //   版 4: 出張(会社の旅費規程・社員の旅費の区分・出張申請・立替経費から出張への結びつき)
+//   版 5: 法人カード(カード・カードの明細と突合・申請の明細の支払い方法)
 // ============================================================
 import { DEFAULT_COMPANY_SETTINGS, type Company, type Employee } from '@/domain/types'
 import type { Expense } from '@/domain/expense'
 import { DEFAULT_TRAVEL_POLICY, type Trip } from '@/domain/travel'
+import type { CardTransaction, CorporateCard } from '@/domain/card'
 
-export const DATA_VERSION = 4
+export const DATA_VERSION = 5
 
 export interface AppData {
   version: number
@@ -18,6 +20,8 @@ export interface AppData {
   employees: Employee[]
   expenses: Expense[]
   trips: Trip[]
+  cards: CorporateCard[]
+  cardTransactions: CardTransaction[]
 }
 
 /** 領収書などの添付ファイル。重いので AppData とは別に保存する(src/data/repository.ts) */
@@ -71,6 +75,16 @@ function v3to4(raw: Record<string, unknown>): Record<string, unknown> {
   return { ...raw, version: 4, companies, employees, expenses, trips: [] }
 }
 
+/** 版 4 → 5: 申請の明細はすべて立替(cardId なし)、カードとカードの明細を空で */
+function v4to5(raw: Record<string, unknown>): Record<string, unknown> {
+  if (!Array.isArray(raw.expenses)) return raw
+  const expenses = (raw.expenses as Record<string, unknown>[]).map((x) => ({
+    ...x,
+    lines: Array.isArray(x.lines) ? (x.lines as Record<string, unknown>[]).map((l) => ({ ...l, cardId: null })) : x.lines,
+  }))
+  return { ...raw, version: 5, expenses, cards: [], cardTransactions: [] }
+}
+
 /** 保存されていた値・読み込んだ JSON を、今の版の AppData にする。読めない形なら DataFormatError */
 export function migrate(raw: unknown): AppData {
   if (!isObject(raw)) throw new DataFormatError('データの形が正しくありません')
@@ -83,13 +97,16 @@ export function migrate(raw: unknown): AppData {
   if (cur.version === 1) cur = v1to2(cur)
   if (cur.version === 2) cur = v2to3(cur)
   if (cur.version === 3) cur = v3to4(cur)
+  if (cur.version === 4) cur = v4to5(cur)
   // 版を上げたら、ここに「版 n → n+1」の変換を順に足す
 
   if (!Array.isArray(cur.expenses)) throw new DataFormatError('立替経費の一覧がありません')
   if (!Array.isArray(cur.trips)) throw new DataFormatError('出張申請の一覧がありません')
+  if (!Array.isArray(cur.cards) || !Array.isArray(cur.cardTransactions)) throw new DataFormatError('法人カードの一覧がありません')
   return {
     version: DATA_VERSION, companies: cur.companies as Company[], employees: cur.employees as Employee[],
     expenses: cur.expenses as Expense[], trips: cur.trips as Trip[],
+    cards: cur.cards as CorporateCard[], cardTransactions: cur.cardTransactions as CardTransaction[],
   }
 }
 

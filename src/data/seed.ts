@@ -9,6 +9,7 @@
 import { approve, returnToApplicant, submit } from '@/domain/approval'
 import type { Expense, ExpenseLine } from '@/domain/expense'
 import { settlementAutoLines, submitTrip, type Trip, type TripInput } from '@/domain/travel'
+import type { CardTransaction, CorporateCard } from '@/domain/card'
 import { DEFAULT_COMPANY_SETTINGS, type Company, type Employee } from '@/domain/types'
 import { DATA_VERSION, type AppData, type StoredFile } from './schema'
 
@@ -63,7 +64,7 @@ function receiptSvg(payee: string, amount: number, date: string, invoiceNumber: 
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
 }
 
-type SeedLine = Omit<ExpenseLine, 'id' | 'receiptIds' | 'memo'> & { memo?: string; withReceipt: boolean }
+type SeedLine = Omit<ExpenseLine, 'id' | 'receiptIds' | 'memo' | 'cardId'> & { memo?: string; withReceipt: boolean; cardId?: string }
 
 interface SeedExpense {
   id: string
@@ -87,13 +88,13 @@ const SEED_EXPENSES: SeedExpense[] = [
     id: 'x-m-001', applicantId: 'e-m-sales-1', title: '取引先訪問(横浜)', steps: [],
     lines: [
       { date: '2026-11-25', category: 'train', payee: '架空鉄道', memo: '東京〜横浜 往復', amount: 1_340, taxCategory: 'standard10', invoiceNumber: null, withReceipt: false },
-      { date: '2026-11-25', category: 'taxi', payee: 'サンプル交通', memo: '横浜駅〜取引先', amount: 1_800, taxCategory: 'standard10', invoiceNumber: 'T0000000000041', withReceipt: true },
+      { date: '2026-11-25', category: 'taxi', payee: 'サンプル交通', memo: '横浜駅〜取引先', amount: 1_800, taxCategory: 'standard10', invoiceNumber: 'T0000000000041', withReceipt: true, cardId: 'card-m-sales' },
     ],
   },
   {
     id: 'x-m-002', applicantId: 'e-m-sales-1', title: '取引先との会食(4 名)', steps: [{ approve: 'e-m-sales-mgr', comment: '大口の取引先なので了承します' }],
     lines: [
-      { date: '2026-11-20', category: 'entertainment', payee: 'レストラン見本亭', amount: 68_200, taxCategory: 'standard10', invoiceNumber: 'T0000000000017', withReceipt: true },
+      { date: '2026-11-20', category: 'entertainment', payee: 'レストラン見本亭', amount: 68_200, taxCategory: 'standard10', invoiceNumber: 'T0000000000017', withReceipt: true, cardId: 'card-m-sales' },
     ],
   },
   {
@@ -206,7 +207,7 @@ function buildExpenses(): { expenses: Expense[]; files: StoredFile[] } {
         files.push({ id: fileId, companyId: company.id, name: `領収書_${l.payee}.svg`, type: 'image/svg+xml', dataUrl: receiptSvg(l.payee, l.amount, l.date, l.invoiceNumber) })
         receiptIds.push(fileId)
       }
-      return { id, memo: '', ...l, receiptIds }
+      return { id, memo: '', cardId: null, ...l, receiptIds }
     })
     const trip = s.tripId ? trips.find((x) => x.id === s.tripId)! : null
     if (trip) {
@@ -231,6 +232,27 @@ function buildExpenses(): { expenses: Expense[]; files: StoredFile[] } {
   return { expenses, files }
 }
 
+// ---- 法人カード ----
+//   ミホン商事: 営業(試験 太郎)と社長のカード。明細は取り込み済みで、突合はまだ(経理が「自動で突合」すると 2 件が結ばれる)
+//   未申請の明細(レンタカー・会議室)は、カードを持つ人が明細から申請を作れる
+const CARDS: CorporateCard[] = [
+  { id: 'card-m-sales', companyId: 'c-mihon', name: '法人カード(営業)', last4: '0001', holderId: 'e-m-sales-1' },
+  { id: 'card-m-ceo', companyId: 'c-mihon', name: '法人カード(役員)', last4: '0002', holderId: 'e-m-ceo' },
+  { id: 'card-s-rep', companyId: 'c-sample', name: '法人カード', last4: '0003', holderId: 'e-s-rep' },
+]
+
+const CARD_IMPORTED_AT = '2026-11-30T09:00:00+09:00'
+const tx = (id: string, cardId: string, date: string, merchant: string, amount: number): CardTransaction => ({
+  id, companyId: CARDS.find((c) => c.id === cardId)!.companyId, cardId, date, merchant, amount, importedAt: new Date(CARD_IMPORTED_AT).toISOString(), match: null,
+})
+const CARD_TRANSACTIONS: CardTransaction[] = [
+  tx('ct-m-001', 'card-m-sales', '2026-11-20', 'ﾚｽﾄﾗﾝﾐﾎﾝﾃｲ', 68_200),
+  tx('ct-m-002', 'card-m-sales', '2026-11-25', 'ｻﾝﾌﾟﾙｺｳﾂｳ', 1_800),
+  tx('ct-m-003', 'card-m-sales', '2026-11-26', 'ｶｸｳﾚﾝﾀｶｰ', 7_700),
+  tx('ct-m-004', 'card-m-ceo', '2026-11-15', 'ﾀﾞﾐｰｶｲｷﾞｼﾂ', 16_500),
+  tx('ct-s-001', 'card-s-rep', '2026-11-18', 'ﾓｷﾞﾎｰﾑｾﾝﾀｰ', 4_400),
+]
+
 export function seedData(): AppData {
   return {
     version: DATA_VERSION,
@@ -238,6 +260,8 @@ export function seedData(): AppData {
     employees: structuredClone(EMPLOYEES),
     expenses: buildExpenses().expenses,
     trips: buildTrips(),
+    cards: structuredClone(CARDS),
+    cardTransactions: structuredClone(CARD_TRANSACTIONS),
   }
 }
 

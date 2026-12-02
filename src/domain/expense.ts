@@ -99,6 +99,8 @@ export interface ExpenseLine {
   invoiceNumber: string | null
   /** 領収書の画像の ID(保存先の files に入っている) */
   receiptIds: string[]
+  /** 支払い方法: 法人カードならそのカードの ID、立替(自分で払った)なら null */
+  cardId: string | null
 }
 
 export interface Expense {
