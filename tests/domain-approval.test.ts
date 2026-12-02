@@ -6,11 +6,12 @@ import { approve, buildRoute, FlowError, isEditable, isMyTurn, isSelfCheck, retu
 import { expenseDateRange, expenseDeduction, expenseReceiptIds, expenseTotal, MAX_LINES, validateExpenseInput, type Expense, type ExpenseLine } from '@/domain/expense'
 import type { CompanySettings, Employee } from '@/domain/types'
 import { seedData } from '@/data/seed'
+import { DEFAULT_ACCOUNT_SETTINGS } from '@/domain/accounts'
 import { DEFAULT_TRAVEL_POLICY } from '@/domain/travel'
 
 const employees = seedData().employees
 const byId = (id: string): Employee => employees.find((e) => e.id === id)!
-const settings: CompanySettings = { upperApprovalThreshold: 50_000, smallAmountSpecial: true, travel: DEFAULT_TRAVEL_POLICY }
+const settings: CompanySettings = { upperApprovalThreshold: 50_000, smallAmountSpecial: true, travel: DEFAULT_TRAVEL_POLICY, accounts: DEFAULT_ACCOUNT_SETTINGS }
 const now = new Date('2026-11-30T10:00:00+09:00')
 
 const line = (amount: number, over: Partial<ExpenseLine> = {}): ExpenseLine => ({
@@ -19,7 +20,7 @@ const line = (amount: number, over: Partial<ExpenseLine> = {}): ExpenseLine => (
 })
 
 const draft = (applicantId: string, amount = 3_000, over: Partial<Expense> = {}): Expense => ({
-  id: 'x-1', companyId: byId(applicantId).companyId, applicantId, title: '打ち合わせ', lines: [line(amount)], tripId: null,
+  id: 'x-1', companyId: byId(applicantId).companyId, applicantId, title: '打ち合わせ', lines: [line(amount)], tripId: null, journalExportedAt: null,
   status: 'draft', route: [], currentStep: 0, history: [],
   createdAt: now.toISOString(), updatedAt: now.toISOString(), ...over,
 })

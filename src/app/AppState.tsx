@@ -59,6 +59,8 @@ interface AppState {
   unmatchCardTransaction(transactionId: string): Promise<void>
   /** 自分のカードの未申請の明細から、立替経費の下書きを作る(明細と結んだ状態で)。その ID を返す */
   createExpenseFromCard(transactionIds: readonly string[]): Promise<string>
+  /** 仕訳を書き出した申請に印をつける(経理だけ・承認済みだけ) */
+  markJournalExported(expenseIds: readonly string[]): Promise<void>
 }
 
 const Ctx = createContext<AppState | null>(null)
@@ -191,7 +193,7 @@ export function AppStateProvider({ repo, children }: { repo: Repository; childre
         if (id === null) {
           const created: Expense = {
             id: newId('x'), companyId: session.companyId, applicantId: me.id, title: input.title,
-            lines: input.lines.filter((l) => !categoryOf(l.category).isTravelAllowance), tripId: null,
+            lines: input.lines.filter((l) => !categoryOf(l.category).isTravelAllowance), tripId: null, journalExportedAt: null,
             status: 'draft', route: [], currentStep: 0, history: [], createdAt: now, updatedAt: now,
           }
           const nextData = { ...cur.data, expenses: [...cur.data.expenses, created] }
@@ -293,7 +295,7 @@ export function AppStateProvider({ repo, children }: { repo: Repository; childre
         const now = new Date().toISOString()
         const created: Expense = {
           id: newId('x'), companyId: trip.companyId, applicantId: actor.id, title: `出張精算: ${trip.destination}`,
-          lines: settlementAutoLines(trip, view.company.settings.travel, actor.travelGradeId, () => newId('l')), tripId: trip.id,
+          lines: settlementAutoLines(trip, view.company.settings.travel, actor.travelGradeId, () => newId('l')), tripId: trip.id, journalExportedAt: null,
           status: 'draft', route: [], currentStep: 0, history: [], createdAt: now, updatedAt: now,
         }
         const nextData = { ...cur.data, expenses: [...cur.data.expenses, created] }
@@ -353,7 +355,7 @@ export function AppStateProvider({ repo, children }: { repo: Repository; childre
             taxCategory: 'standard10' as const, invoiceNumber: null, receiptIds: [], cardId: t.cardId,
           }))
           const created: Expense = {
-            id: newId('x'), companyId: actor.companyId, applicantId: actor.id, title: '', lines, tripId: null,
+            id: newId('x'), companyId: actor.companyId, applicantId: actor.id, title: '', lines, tripId: null, journalExportedAt: null,
             status: 'draft', route: [], currentStep: 0, history: [], createdAt: now, updatedAt: now,
           }
           createdId = created.id
@@ -366,6 +368,14 @@ export function AppStateProvider({ repo, children }: { repo: Repository; childre
         })
         return createdId
       },
+      markJournalExported: (expenseIds) => mutateData((d, { me: actor, view: v }) => {
+        if (!actor.isAccounting) throw new FlowError('仕訳を書き出せるのは経理の担当だけです')
+        const ids = new Set(expenseIds)
+        if (v.expenses.some((x) => ids.has(x.id) && x.status !== 'approved')) throw new FlowError('承認済みの申請だけ書き出せます')
+        const at = new Date().toISOString()
+        const mine = new Set(v.expenses.map((x) => x.id))
+        return { ...d, expenses: d.expenses.map((x) => (ids.has(x.id) && mine.has(x.id) ? { ...x, journalExportedAt: at } : x)) }
+      }),
       updateSettings: async (next) => {
         const cur = latest.current
         if (!cur) return

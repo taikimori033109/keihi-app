@@ -9,6 +9,7 @@ import { seedData, seedFiles } from '@/data/seed'
 import { companyView, inCompany } from '@/data/scope'
 import { DEFAULT_COMPANY_SETTINGS, rolesOf } from '@/domain/types'
 import { DEFAULT_TRAVEL_POLICY } from '@/domain/travel'
+import { DEFAULT_ACCOUNT_SETTINGS } from '@/domain/accounts'
 import { expenseReceiptIds } from '@/domain/expense'
 import type { StoredFile } from '@/data/schema'
 
@@ -28,6 +29,7 @@ describe('migrate(版の変換)', () => {
       route: [{ kind: 'accounting', approverId: null }], currentStep: 0, history: [], createdAt: 'a', updatedAt: 'b',
       lines: [{ id: 'x1-1', date: '2026-11-01', category: 'train', payee: '架空鉄道', memo: '', amount: 500, taxCategory: 'standard10', invoiceNumber: null, receiptIds: ['f1'], cardId: null }],
       tripId: null,
+      journalExportedAt: null,
     }])
   })
   it('版 3 は、会社に既定の旅費規程、社員に旅費の区分(未設定)、立替経費に出張なし、出張申請を空で足す', () => {
@@ -38,7 +40,7 @@ describe('migrate(版の変換)', () => {
       expenses: [{ id: 'x1', companyId: 'c1', title: 't', lines: [] }],
     }
     const d = migrate(v3)
-    expect(d.companies[0].settings).toEqual({ upperApprovalThreshold: 30_000, smallAmountSpecial: false, travel: DEFAULT_TRAVEL_POLICY })
+    expect(d.companies[0].settings).toEqual({ upperApprovalThreshold: 30_000, smallAmountSpecial: false, travel: DEFAULT_TRAVEL_POLICY, accounts: DEFAULT_ACCOUNT_SETTINGS })
     expect(d.employees[0].travelGradeId).toBeNull()
     expect(d.expenses[0].tripId).toBeNull()
     expect(d.trips).toEqual([])
@@ -52,6 +54,16 @@ describe('migrate(版の変換)', () => {
     expect(d.expenses[0].lines[0]).toEqual({ id: 'l1', amount: 100, cardId: null })
     expect(d.cards).toEqual([])
     expect(d.cardTransactions).toEqual([])
+  })
+  it('版 5 は、会社に既定の勘定科目を入れ、申請を「仕訳はまだ書き出していない」にする', () => {
+    const v5 = {
+      version: 5, employees: [], trips: [], cards: [], cardTransactions: [],
+      companies: [{ id: 'c1', name: '会社', settings: { upperApprovalThreshold: 1, smallAmountSpecial: true, travel: DEFAULT_TRAVEL_POLICY } }],
+      expenses: [{ id: 'x1', companyId: 'c1', title: 't', lines: [], tripId: null }],
+    }
+    const d = migrate(v5)
+    expect(d.companies[0].settings.accounts).toEqual(DEFAULT_ACCOUNT_SETTINGS)
+    expect(d.expenses[0].journalExportedAt).toBeNull()
   })
   it('版 1 は、会社に既定の設定を入れ、立替経費を空で足して今の版にする', () => {
     const v1 = { version: 1, companies: [{ id: 'c1', name: '会社' }], employees: [] }

@@ -11,6 +11,7 @@ import TripsPage from '@/pages/TripsPage'
 import TripFormPage from '@/pages/TripFormPage'
 import TripDetailPage from '@/pages/TripDetailPage'
 import CardsPage from '@/pages/CardsPage'
+import JournalPage from '@/pages/JournalPage'
 
 // GitHub Pages ではサーバーで経路を振り分けられないので、URL の # 以降で画面を切り替える
 const router = createHashRouter([
@@ -28,6 +29,7 @@ const router = createHashRouter([
       { path: 'trips/:id', element: <TripDetailPage /> },
       { path: 'trips/:id/edit', element: <TripFormPage /> },
       { path: 'cards', element: <CardsPage /> },
+      { path: 'journal', element: <JournalPage /> },
       { path: 'approvals', element: <ApprovalsPage /> },
       { path: 'settings', element: <SettingsPage /> },
       { path: 'data', element: <DataPage /> },

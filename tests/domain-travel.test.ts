@@ -3,6 +3,7 @@
 // ============================================================
 import { describe, expect, it } from 'vitest'
 import { approve } from '@/domain/approval'
+import { DEFAULT_ACCOUNT_SETTINGS } from '@/domain/accounts'
 import { deductionOf } from '@/domain/invoice'
 import { expenseDeduction, validateExpenseInput, type Expense } from '@/domain/expense'
 import {
@@ -15,7 +16,7 @@ import { seedData } from '@/data/seed'
 const policy = DEFAULT_TRAVEL_POLICY // 役員 4,000/14,000・管理職 3,000/12,000・一般 2,000/10,000・日帰り 50%
 const employees = seedData().employees
 const byId = (id: string): Employee => employees.find((e) => e.id === id)!
-const settings: CompanySettings = { upperApprovalThreshold: 50_000, smallAmountSpecial: true, travel: policy }
+const settings: CompanySettings = { upperApprovalThreshold: 50_000, smallAmountSpecial: true, travel: policy, accounts: DEFAULT_ACCOUNT_SETTINGS }
 const now = new Date('2026-11-30T10:00:00+09:00')
 
 const input: TripInput = { destination: '大阪', purpose: '商談', startDate: '2026-12-01', endDate: '2026-12-03', transportEstimate: 29_000 }

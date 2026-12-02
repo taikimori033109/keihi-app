@@ -91,6 +91,7 @@ export default function ExpenseDetailPage() {
         <StatusBadge status={x.status} />
       </div>
       {message && <Notice kind={message.kind}>{message.text}</Notice>}
+      {x.journalExportedAt && me.isAccounting && <p className="text-sm text-slate-600">仕訳: {dateTime(x.journalExportedAt)} に書き出し済み</p>}
       {trip && (
         <p className="text-sm text-slate-600">
           出張「<Link to={`/trips/${trip.id}`} className="text-sky-700 hover:underline">{trip.destination}</Link>」({ymd(trip.startDate)} 〜 {ymd(trip.endDate)})の精算です。

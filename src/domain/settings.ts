@@ -3,6 +3,7 @@
 // ============================================================
 import type { CompanySettings, Employee } from './types'
 import { validateTravelPolicy } from './travel'
+import { validateAccountSettings } from './accounts'
 
 export const THRESHOLD_MAX = 10_000_000
 
@@ -14,6 +15,7 @@ export function validateSettings(s: CompanySettings): SettingsError[] {
     errors.push({ field: 'upperApprovalThreshold', message: '金額は 1 円から 1,000 万円までの整数で入れてください' })
   }
   for (const e of validateTravelPolicy(s.travel)) errors.push({ field: 'travel', message: e.message })
+  for (const e of validateAccountSettings(s.accounts)) errors.push({ field: 'accounts', message: e.message })
   return errors
 }
 

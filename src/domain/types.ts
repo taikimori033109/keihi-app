@@ -3,6 +3,7 @@
 //   どの業務データも companyId を持つ。読むときは必ず会社で絞る(src/data/scope.ts)
 // ============================================================
 import { DEFAULT_TRAVEL_POLICY, type TravelPolicy } from './travel'
+import { DEFAULT_ACCOUNT_SETTINGS, type AccountSettings } from './accounts'
 
 export interface Company {
   id: string
@@ -18,12 +19,15 @@ export interface CompanySettings {
   smallAmountSpecial: boolean
   /** 旅費規程(旅費の区分ごとの日当・宿泊費、日帰りの日当の割合) */
   travel: TravelPolicy
+  /** 勘定科目のマスタと、経費の種類 → 勘定科目の対応(仕訳に使う) */
+  accounts: AccountSettings
 }
 
 export const DEFAULT_COMPANY_SETTINGS: CompanySettings = {
   upperApprovalThreshold: 50_000,
   smallAmountSpecial: true,
   travel: structuredClone(DEFAULT_TRAVEL_POLICY),
+  accounts: structuredClone(DEFAULT_ACCOUNT_SETTINGS),
 }
 
 export interface Employee {

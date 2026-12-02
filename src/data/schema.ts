@@ -6,13 +6,15 @@
 //   版 3: 立替経費を「件名 + 複数の明細」にする
 //   版 4: 出張(会社の旅費規程・社員の旅費の区分・出張申請・立替経費から出張への結びつき)
 //   版 5: 法人カード(カード・カードの明細と突合・申請の明細の支払い方法)
+//   版 6: 仕訳(会社の勘定科目のマスタと種類との対応・申請の仕訳の書き出し済みの印)
 // ============================================================
 import { DEFAULT_COMPANY_SETTINGS, type Company, type Employee } from '@/domain/types'
 import type { Expense } from '@/domain/expense'
 import { DEFAULT_TRAVEL_POLICY, type Trip } from '@/domain/travel'
 import type { CardTransaction, CorporateCard } from '@/domain/card'
+import { DEFAULT_ACCOUNT_SETTINGS } from '@/domain/accounts'
 
-export const DATA_VERSION = 5
+export const DATA_VERSION = 6
 
 export interface AppData {
   version: number
@@ -85,6 +87,16 @@ function v4to5(raw: Record<string, unknown>): Record<string, unknown> {
   return { ...raw, version: 5, expenses, cards: [], cardTransactions: [] }
 }
 
+/** 版 5 → 6: 会社に既定の勘定科目、申請に「仕訳はまだ書き出していない」 */
+function v5to6(raw: Record<string, unknown>): Record<string, unknown> {
+  if (!Array.isArray(raw.expenses)) return raw
+  const companies = (raw.companies as Record<string, unknown>[]).map((c) => ({
+    ...c, settings: { ...(c.settings as object), accounts: structuredClone(DEFAULT_ACCOUNT_SETTINGS) },
+  }))
+  const expenses = (raw.expenses as Record<string, unknown>[]).map((x) => ({ ...x, journalExportedAt: null }))
+  return { ...raw, version: 6, companies, expenses }
+}
+
 /** 保存されていた値・読み込んだ JSON を、今の版の AppData にする。読めない形なら DataFormatError */
 export function migrate(raw: unknown): AppData {
   if (!isObject(raw)) throw new DataFormatError('データの形が正しくありません')
@@ -98,6 +110,7 @@ export function migrate(raw: unknown): AppData {
   if (cur.version === 2) cur = v2to3(cur)
   if (cur.version === 3) cur = v3to4(cur)
   if (cur.version === 4) cur = v4to5(cur)
+  if (cur.version === 5) cur = v5to6(cur)
   // 版を上げたら、ここに「版 n → n+1」の変換を順に足す
 
   if (!Array.isArray(cur.expenses)) throw new DataFormatError('立替経費の一覧がありません')

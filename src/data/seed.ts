@@ -11,6 +11,7 @@ import type { Expense, ExpenseLine } from '@/domain/expense'
 import { settlementAutoLines, submitTrip, type Trip, type TripInput } from '@/domain/travel'
 import type { CardTransaction, CorporateCard } from '@/domain/card'
 import { DEFAULT_COMPANY_SETTINGS, type Company, type Employee } from '@/domain/types'
+import { DEFAULT_ACCOUNT_SETTINGS } from '@/domain/accounts'
 import { DATA_VERSION, type AppData, type StoredFile } from './schema'
 
 const emp = (companyId: string, id: string, name: string, title: string, travelGradeId: string, managerId: string | null, flags: Partial<Pick<Employee, 'isAccounting' | 'isAdmin'>> = {}): Employee => ({
@@ -18,11 +19,21 @@ const emp = (companyId: string, id: string, name: string, title: string, travelG
 })
 
 const COMPANIES: Company[] = [
-  { id: 'c-mihon', name: '株式会社ミホン商事', settings: { ...DEFAULT_COMPANY_SETTINGS } },
+  {
+    id: 'c-mihon', name: '株式会社ミホン商事',
+    // 勘定科目コードを持つ会社(コードは架空)
+    settings: {
+      ...structuredClone(DEFAULT_COMPANY_SETTINGS),
+      accounts: {
+        ...structuredClone(DEFAULT_ACCOUNT_SETTINGS),
+        accounts: DEFAULT_ACCOUNT_SETTINGS.accounts.map((a, i) => ({ ...a, code: String(7100 + i * 10) })),
+      },
+    },
+  },
   {
     id: 'c-sample', name: '合同会社サンプル工房',
     settings: {
-      upperApprovalThreshold: 30_000, smallAmountSpecial: true,
+      upperApprovalThreshold: 30_000, smallAmountSpecial: true, accounts: structuredClone(DEFAULT_ACCOUNT_SETTINGS),
       // 小さな会社の規程: 区分は 2 つ。日帰りは日当なし
       travel: {
         grades: [
@@ -123,6 +134,14 @@ const SEED_EXPENSES: SeedExpense[] = [
     ],
   },
   {
+    // 承認済み(仕訳の書き出しの見本): 電車は公共交通機関、会食は登録番号なし・1 万円以上なので経過措置(70%)
+    id: 'x-m-008', applicantId: 'e-m-sales-2', title: '客先訪問の交通費と会食', steps: [{ approve: 'e-m-sales-mgr' }, { approve: 'e-m-acc' }],
+    lines: [
+      { date: '2026-11-12', category: 'train', payee: '架空鉄道', memo: '本社〜客先 往復', amount: 2_340, taxCategory: 'standard10', invoiceNumber: null, withReceipt: false },
+      { date: '2026-11-12', category: 'entertainment', payee: '居酒屋サンプル', memo: '客先との会食(3 名)', amount: 12_100, taxCategory: 'standard10', invoiceNumber: null, withReceipt: true },
+    ],
+  },
+  {
     id: 'x-s-001', applicantId: 'e-s-staff', title: '出張中の通信', steps: [],
     lines: [
       { date: '2026-11-22', category: 'communication', payee: 'モバイル見本', memo: 'モバイル回線 1 週間', amount: 3_300, taxCategory: 'standard10', invoiceNumber: 'T0000000000033', withReceipt: true },
@@ -216,7 +235,7 @@ function buildExpenses(): { expenses: Expense[]; files: StoredFile[] } {
     }
     const created = new Date(t).toISOString()
     let x: Expense = {
-      id: s.id, companyId: company.id, applicantId: applicant.id, title: s.title, lines, tripId: trip?.id ?? null,
+      id: s.id, companyId: company.id, applicantId: applicant.id, title: s.title, lines, tripId: trip?.id ?? null, journalExportedAt: null,
       status: 'draft', route: [], currentStep: 0, history: [], createdAt: created, updatedAt: created,
     }
     if (s.steps) {

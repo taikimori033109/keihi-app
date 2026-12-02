@@ -112,6 +112,8 @@ export interface Expense {
   lines: ExpenseLine[]
   /** 出張の精算なら、その出張申請の ID。ふつうの立替経費は null */
   tripId: string | null
+  /** 仕訳を書き出した日時(会計ソフトへの二重の取り込みを防ぐ印)。まだなら null */
+  journalExportedAt: string | null
   status: ExpenseStatus
   /** 申請したときに決めた承認の段(あとで組織が変わっても変えない) */
   route: ApprovalStep[]
