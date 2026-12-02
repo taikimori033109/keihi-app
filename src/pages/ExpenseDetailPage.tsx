@@ -9,11 +9,11 @@ import { useApp } from '@/app/AppState'
 import { DeductionSummary, RouteView } from '@/components/ExpenseFacts'
 import { ReceiptThumbs } from '@/components/Receipts'
 import { useFiles } from '@/components/receipt-file'
-import { dateTime, yen, ymd } from '@/components/format'
+import { dateTime, todayYmd, yen, ymd } from '@/components/format'
 import { Button, Card, Notice, StatusBadge } from '@/components/ui'
 import { buildRoute, isEditable, isMyTurn, isSelfCheck } from '@/domain/approval'
-import { wasEverSubmitted } from '@/domain/ebook'
-import { APPROVAL_STEP_LABEL, categoryOf, expenseDeduction, expenseTotal, HISTORY_ACTION_LABEL, type ExpenseLine } from '@/domain/expense'
+import { changeText, inputDeadline, isLateInput, revisionFileIds, wasEverSubmitted } from '@/domain/ebook'
+import { APPROVAL_STEP_LABEL, categoryOf, expenseDeduction, expenseTotal, HISTORY_ACTION_LABEL, expenseReceiptIds, type Expense, type ExpenseLine } from '@/domain/expense'
 import { deductionLabel, TAX_CATEGORY_LABEL, type Deduction } from '@/domain/invoice'
 import { cardLabel, type CorporateCard } from '@/domain/card'
 
@@ -34,7 +34,42 @@ function LineView({ index, line, deduction, card }: { index: number; line: Expen
         <dt className="text-slate-500">控除</dt><dd>{deductionLabel(deduction)}(控除できる税額 {yen(deduction.deductible)})</dd>
       </dl>
       <div className="mt-3"><ReceiptThumbs files={files} /></div>
+      {files.filter((f) => f.addedAt && isLateInput(line.date, todayYmd(new Date(f.addedAt)))).map((f) => (
+        <p key={f.id} className="mt-1 text-xs text-amber-800">
+          「{f.name}」は入力期間(取引日から 2 か月と 7 営業日・{ymd(inputDeadline(line.date))} まで)を過ぎて付けられています
+        </p>
+      ))}
     </li>
+  )
+}
+
+/** 訂正の履歴(一度申請したあとに直したもの)と、訂正で外した領収書 */
+function RevisionList({ expense }: { expense: Expense }) {
+  const { view } = useApp()
+  const ids = revisionFileIds(expense)
+  const files = useFiles(ids)
+  const removed = files.filter((f) => !expenseReceiptIds(expense).includes(f.id))
+  const nameOf = (id: string) => view.employees.find((e) => e.id === id)?.name ?? '(不明)'
+  const fileName = (id: string) => files.find((f) => f.id === id)?.name ?? id
+  return (
+    <Card title={`訂正の履歴(${expense.revisions.length} 回)`}>
+      <ol className="space-y-3 text-sm">
+        {expense.revisions.map((r, i) => (
+          <li key={i}>
+            <p className="text-slate-500"><span className="tabular-nums">{dateTime(r.at)}</span> {nameOf(r.actorId)}</p>
+            <ul className="mt-1 list-disc pl-5 text-slate-700">
+              {r.changes.map((c, n) => <li key={n}>{changeText(c, fileName)}</li>)}
+            </ul>
+          </li>
+        ))}
+      </ol>
+      {removed.length > 0 && (
+        <div className="mt-4">
+          <p className="mb-2 text-sm font-medium text-slate-700">訂正で外した領収書(記録として残しています)</p>
+          <ReceiptThumbs files={removed} />
+        </div>
+      )}
+    </Card>
   )
 }
 
@@ -136,6 +171,8 @@ export default function ExpenseDetailPage() {
           <Card title="承認経路"><RouteView route={route} expense={x} employees={view.employees} /></Card>
         </div>
       </div>
+
+      {x.revisions.length > 0 && <RevisionList expense={x} />}
 
       <Card title="履歴">
         {x.history.length === 0 ? <p className="text-sm text-slate-500">まだ申請していません</p> : (
