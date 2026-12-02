@@ -15,14 +15,14 @@ export default function TripsPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl font-bold text-slate-900">出張</h1>
-        <Link to="/trips/new" className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700">出張を申請する</Link>
+        <h1 className="page-title">出張</h1>
+        <Link to="/trips/new" className="btn-primary">出張を申請する</Link>
       </div>
       {toSettle.length > 0 && (
-        <p role="status" className="rounded-md bg-sky-50 px-3 py-2 text-sm text-sky-900">承認済みで、まだ精算していない出張が {toSettle.length} 件あります。出張から戻ったら精算してください。</p>
+        <p role="status" className="rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2.5 text-sm text-indigo-900">承認済みで、まだ精算していない出張が {toSettle.length} 件あります。出張から戻ったら精算してください。</p>
       )}
       {returned.length > 0 && (
-        <p role="status" className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">差し戻された出張申請が {returned.length} 件あります。</p>
+        <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-900">差し戻された出張申請が {returned.length} 件あります。</p>
       )}
       <Card title={`${me.name} さんの出張`}>
         <TripTable trips={mine} employees={view.employees} settledIds={settled} empty="まだ出張の申請はありません" />

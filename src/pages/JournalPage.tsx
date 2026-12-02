@@ -59,10 +59,10 @@ export default function JournalPage() {
     }
   }
 
-  const inputCls = 'mt-1 block rounded-md border border-slate-300 bg-white px-2 py-1.5'
+  const inputCls = 'mt-1 block rounded-lg border border-slate-200 bg-white px-2 py-1.5'
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-bold text-slate-900">仕訳の書き出し</h1>
+      <h1 className="page-title">仕訳の書き出し</h1>
       {message && <Notice kind={message.kind}>{message.text}</Notice>}
       <Card tour="journal-settings">
         <div className="flex flex-wrap items-end gap-4 text-sm">
@@ -103,7 +103,7 @@ export default function JournalPage() {
                       <td className="py-2 pr-3 whitespace-nowrap">{taxNotation(format, e)}</td>
                       <td className="py-2 pr-3 text-xs">{DEDUCTION_BASIS_LABEL[e.deduction.basis]}{e.deduction.basis !== 'notTaxable' && ` ${e.deduction.percent}%`}</td>
                       <td className="py-2">
-                        <Link to={`/expenses/${e.expenseId}`} className="text-sky-700 hover:underline">{e.description}</Link>
+                        <Link to={`/expenses/${e.expenseId}`} className="link">{e.description}</Link>
                         {x?.journalExportedAt && <span className="ml-1 text-xs text-slate-500">(書き出し済み)</span>}
                       </td>
                     </tr>

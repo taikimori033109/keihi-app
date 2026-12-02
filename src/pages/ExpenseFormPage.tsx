@@ -51,12 +51,12 @@ function Field({ label, error, hint, children }: { label: string; error?: string
         <span className="mt-1 block">{children}</span>
       </label>
       {hint && !error && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
-      {error && <p className="mt-1 text-xs text-red-700">{error}</p>}
+      {error && <p className="mt-1 text-xs text-rose-600">{error}</p>}
     </div>
   )
 }
 
-const inputCls = 'w-full rounded-md border border-slate-300 bg-white px-3 py-2'
+const inputCls = 'w-full rounded-lg border border-slate-200 bg-white px-3 py-2'
 
 function LineEditor({ index, value, errors, settings, cards, canRemove, onChange, onRemove, onAttach }: {
   index: number
@@ -123,7 +123,7 @@ function LineEditor({ index, value, errors, settings, cards, canRemove, onChange
         <input type="file" accept="image/*,application/pdf" multiple aria-label="領収書を付ける" onChange={(e) => { onAttach(e.target.files); e.target.value = '' }} className="text-sm" />
       </div>
       {canRemove && (
-        <button type="button" onClick={onRemove} className="mt-3 text-sm text-red-700 hover:underline">明細 {index + 1} を外す</button>
+        <button type="button" onClick={onRemove} className="mt-3 text-sm text-rose-600 hover:underline">明細 {index + 1} を外す</button>
       )}
     </fieldset>
   )
@@ -211,7 +211,7 @@ export default function ExpenseFormPage() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-bold text-slate-900">{existing ? '立替経費を直す' : '立替経費を申請する'}</h1>
+      <h1 className="page-title">{existing ? '立替経費を直す' : '立替経費を申請する'}</h1>
       {existing?.status === 'returned' && (
         <Notice kind="info">差し戻し: {existing.history.findLast((h) => h.action === 'return')?.comment}</Notice>
       )}

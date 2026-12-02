@@ -1,13 +1,82 @@
 @import "tailwindcss";
 
-body {
-  @apply bg-slate-50 text-slate-800 antialiased;
+/* ============================================================
+   見た目の決まり(色の役割)
+     ブランド: インディゴ → バイオレットのグラデーション(ヘッダー・主ボタン・選んでいるメニュー)
+     地: 白いカードを、うっすら色の付いた明るい背景に置く
+     状態: 下書き=グレー・承認待ち=アンバー・差し戻し=ローズ・承認済み=エメラルド
+   画面では、ここで決めた名前(btn-primary・card・link など)を使い、色を直接書かない
+   ============================================================ */
+
+@layer base {
+  body {
+    @apply min-h-screen bg-slate-50 text-slate-800 antialiased;
+    background-image:
+      radial-gradient(60rem 30rem at 100% -10%, rgb(99 102 241 / 0.10), transparent 60%),
+      radial-gradient(50rem 30rem at -10% 10%, rgb(14 165 233 / 0.08), transparent 60%);
+    background-attachment: fixed;
+  }
+
+  /* 入力欄: 選んでいるときはインディゴの縁と淡い光 */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, textarea {
+    @apply rounded-lg border-slate-200 transition-colors;
+  }
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):focus, select:focus, textarea:focus {
+    @apply border-indigo-400 outline-none ring-4 ring-indigo-100;
+  }
+  input[type="checkbox"], input[type="radio"] {
+    accent-color: var(--color-indigo-600);
+  }
+  input[type="file"] {
+    @apply text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-indigo-700 hover:file:bg-indigo-100;
+  }
+
+  /* 表: 見出しは淡い地、行は指したときに淡いインディゴ */
+  thead tr {
+    @apply bg-slate-50/80;
+  }
+  thead th {
+    @apply first:rounded-l-lg last:rounded-r-lg first:pl-2;
+  }
+  tbody tr {
+    @apply transition-colors hover:bg-indigo-50/40;
+  }
+  tbody td:first-child {
+    @apply pl-2;
+  }
+}
+
+/* 主ボタン(申請する・保存する など) */
+@utility btn-primary {
+  @apply inline-flex items-center justify-center gap-1.5 rounded-lg bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2 text-sm font-medium text-white shadow-sm shadow-indigo-500/30 transition hover:from-indigo-500 hover:to-violet-500 hover:shadow-md hover:shadow-indigo-500/30 disabled:opacity-50 disabled:shadow-none;
+}
+/* 控えめなボタン(下書き保存・戻る など) */
+@utility btn-secondary {
+  @apply inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:border-indigo-300 hover:text-indigo-700 disabled:opacity-50;
+}
+/* 消す・差し戻すなど */
+@utility btn-danger {
+  @apply inline-flex items-center justify-center gap-1.5 rounded-lg border border-rose-200 bg-white px-4 py-2 text-sm font-medium text-rose-600 shadow-sm transition hover:bg-rose-50 disabled:opacity-50;
+}
+/* 白いカード */
+@utility card {
+  @apply rounded-2xl border border-slate-200/70 bg-white/90 p-5 shadow-sm shadow-slate-900/5 backdrop-blur-sm;
+}
+/* 文中のリンク */
+@utility link {
+  @apply font-medium text-indigo-600 underline-offset-2 hover:text-indigo-800 hover:underline;
+}
+/* 画面の見出し */
+@utility page-title {
+  @apply text-2xl font-bold tracking-tight text-slate-900;
 }
 
 /* ガイドツアーで目立たせる部品 */
 .tour-highlight {
-  outline: 3px solid #0369a1;
+  outline: 3px solid var(--color-violet-500);
   outline-offset: 4px;
-  border-radius: 0.5rem;
+  border-radius: 1rem;
+  box-shadow: 0 0 0 10px rgb(139 92 246 / 0.12);
   scroll-margin-bottom: 12rem;
+  transition: box-shadow 0.3s;
 }

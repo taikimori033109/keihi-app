@@ -37,15 +37,15 @@ export default function DataPage() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-bold text-slate-900">データ</h1>
+      <h1 className="page-title">データ</h1>
       {message && (
-        <p role={message.kind === 'error' ? 'alert' : 'status'} className={`rounded-md px-3 py-2 text-sm ${message.kind === 'error' ? 'bg-red-50 text-red-700' : 'bg-emerald-50 text-emerald-800'}`}>{message.text}</p>
+        <p role={message.kind === 'error' ? 'alert' : 'status'} className={`rounded-xl px-3 py-2.5 text-sm ${message.kind === 'error' ? 'bg-rose-50 text-rose-600' : 'bg-emerald-50 text-emerald-800'}`}>{message.text}</p>
       )}
-      <section className="space-y-3 rounded-lg border border-slate-200 bg-white p-5">
+      <section className="space-y-3 card">
         <div>
           <h2 className="font-semibold text-slate-900">書き出し</h2>
           <p className="text-sm text-slate-600">いまのデータを JSON ファイルに保存します(領収書の画像も含みます)。</p>
-          <button type="button" onClick={() => void download()} className="mt-2 rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700">JSON を書き出す</button>
+          <button type="button" onClick={() => void download()} className="mt-2 btn-primary">JSON を書き出す</button>
         </div>
         <div>
           <h2 className="font-semibold text-slate-900">読み込み</h2>
@@ -55,7 +55,7 @@ export default function DataPage() {
         <div data-tour="data-reset">
           <h2 className="font-semibold text-slate-900">初期データに戻す</h2>
           <p className="text-sm text-slate-600">デモの最初の状態に戻します。</p>
-          <button type="button" onClick={() => void reset()} className="mt-2 rounded-md border border-red-300 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50">初期データに戻す</button>
+          <button type="button" onClick={() => void reset()} className="mt-2 btn-danger">初期データに戻す</button>
         </div>
       </section>
     </div>

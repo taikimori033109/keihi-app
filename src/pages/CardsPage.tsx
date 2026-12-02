@@ -23,7 +23,7 @@ export default function CardsPage() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-bold text-slate-900">法人カード</h1>
+      <h1 className="page-title">法人カード</h1>
       {message && <Notice kind={message.kind}>{message.text}</Notice>}
       {myCards.map((c) => <MyCard key={c.id} card={c} onMessage={setMessage} />)}
       {me.isAccounting && <Reconcile onMessage={setMessage} />}
@@ -138,7 +138,7 @@ function Reconcile({ onMessage }: { onMessage: (m: Message) => void }) {
       <div className="flex flex-wrap items-end gap-4 text-sm">
         <label className="block">
           <span className="text-slate-600">カード</span>
-          <select aria-label="突合するカード" className="mt-1 block rounded-md border border-slate-300 bg-white px-2 py-1.5" value={card.id} onChange={(e) => setCardId(e.target.value)}>
+          <select aria-label="突合するカード" className="mt-1 block rounded-lg border border-slate-200 bg-white px-2 py-1.5" value={card.id} onChange={(e) => setCardId(e.target.value)}>
             {view.cards.map((c) => <option key={c.id} value={c.id}>{cardLabel(c)}</option>)}
           </select>
         </label>
@@ -150,7 +150,7 @@ function Reconcile({ onMessage }: { onMessage: (m: Message) => void }) {
           <span className="text-slate-700">カード会社の明細(CSV)</span>
           <input type="file" accept=".csv,text/csv" aria-label="カードの明細の CSV" disabled={busy} onChange={(e) => { upload(e.target.files?.[0]); e.target.value = '' }} />
         </label>
-        <button type="button" onClick={downloadSample} className="text-sky-700 hover:underline">見本の CSV</button>
+        <button type="button" onClick={downloadSample} className="link">見本の CSV</button>
         <Button disabled={busy || r.unmatchedTransactions.length === 0} onClick={() => void run(async () => `${await autoMatchCard(card.id)} 件を突合しました`)}>自動で突合</Button>
       </div>
       <p className="mt-2 text-xs text-slate-500">CSV の 1 行目は見出し(利用日・利用先・利用金額など)。取り込み済みの行は飛ばします。自動の突合は、同じ金額で日付の差が 3 日以内、候補が 1 つに決まるものだけです。</p>
@@ -172,7 +172,7 @@ function Reconcile({ onMessage }: { onMessage: (m: Message) => void }) {
           {r.unmatchedLines.map(({ expense, line }) => (
             <li key={line.id} className="flex flex-wrap gap-x-3 py-1.5">
               <span className="w-24 tabular-nums">{ymd(line.date)}</span>
-              <Link to={`/expenses/${expense.id}`} className="text-sky-700 hover:underline">{expense.title || '(件名なし)'}</Link>
+              <Link to={`/expenses/${expense.id}`} className="link">{expense.title || '(件名なし)'}</Link>
               <span className="flex-1">{line.payee}</span>
               <span className="tabular-nums">{yen(line.amount)}</span>
             </li>
@@ -204,22 +204,22 @@ function TxRow({ tx, candidates, busy, onMatch, onUnmatch }: {
       {tx.match ? (
         <span className="flex flex-wrap items-center gap-2">
           <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs text-emerald-800">突合済み</span>
-          {matched ? <Link to={`/expenses/${matched.id}`} className="text-sky-700 hover:underline">{matched.title || '(件名なし)'}{matched.status === 'draft' ? '(下書き)' : ''}</Link> : <span className="text-red-700">(申請が見つかりません)</span>}
-          {matchedLine && matchedLine.amount !== tx.amount && <span className="text-xs text-red-700">金額が違います({yen(matchedLine.amount)})</span>}
-          <button type="button" disabled={busy} onClick={onUnmatch} className="text-xs text-red-700 hover:underline">外す</button>
+          {matched ? <Link to={`/expenses/${matched.id}`} className="link">{matched.title || '(件名なし)'}{matched.status === 'draft' ? '(下書き)' : ''}</Link> : <span className="text-rose-600">(申請が見つかりません)</span>}
+          {matchedLine && matchedLine.amount !== tx.amount && <span className="text-xs text-rose-600">金額が違います({yen(matchedLine.amount)})</span>}
+          <button type="button" disabled={busy} onClick={onUnmatch} className="text-xs text-rose-600 hover:underline">外す</button>
         </span>
       ) : (
         <span className="flex flex-wrap items-center gap-2">
           <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-900">未突合</span>
           {options.length > 0 && (
             <>
-              <select aria-label={`${tx.merchant} と結ぶ申請の明細`} className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs" value={pick} onChange={(e) => setPick(e.target.value)}>
+              <select aria-label={`${tx.merchant} と結ぶ申請の明細`} className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs" value={pick} onChange={(e) => setPick(e.target.value)}>
                 <option value="">申請の明細を選ぶ</option>
                 {options.map(({ expense, line }) => (
                   <option key={line.id} value={`${expense.id}/${line.id}`}>{ymd(line.date)} {line.payee} {yen(line.amount)}({expense.title || '件名なし'})</option>
                 ))}
               </select>
-              <button type="button" disabled={busy || pick === ''} onClick={() => { const [expenseId, lineId] = pick.split('/'); onMatch({ expenseId, lineId }) }} className="text-xs text-sky-700 hover:underline disabled:opacity-50">結ぶ</button>
+              <button type="button" disabled={busy || pick === ''} onClick={() => { const [expenseId, lineId] = pick.split('/'); onMatch({ expenseId, lineId }) }} className="text-xs link disabled:opacity-50">結ぶ</button>
             </>
           )}
         </span>

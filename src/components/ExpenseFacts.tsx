@@ -39,7 +39,12 @@ export function RouteView({ route, expense, employees }: { route: readonly Appro
     if (expense.status === 'returned') return i < expense.currentStep ? 'done' : i === expense.currentStep ? 'returned' : 'todo'
     return 'todo'
   }
-  const cls = { done: 'border-emerald-300 bg-emerald-50 text-emerald-900', current: 'border-sky-400 bg-sky-50 text-sky-900 ring-2 ring-sky-200', returned: 'border-amber-300 bg-amber-50 text-amber-900', todo: 'border-slate-200 bg-white text-slate-600' }
+  const cls = {
+    done: 'border-emerald-200 bg-emerald-50 text-emerald-900',
+    current: 'border-indigo-300 bg-gradient-to-br from-indigo-50 to-violet-50 text-indigo-900 ring-4 ring-indigo-100',
+    returned: 'border-rose-200 bg-rose-50 text-rose-900',
+    todo: 'border-slate-200 bg-white text-slate-600',
+  }
   const mark = { done: '済', current: '待ち', returned: '差し戻し', todo: '' }
   return (
     <ol className="flex flex-wrap items-center gap-2 text-sm" aria-label="承認経路">
@@ -48,7 +53,7 @@ export function RouteView({ route, expense, employees }: { route: readonly Appro
         return (
           <li key={i} className="flex items-center gap-2">
             {i > 0 && <span aria-hidden className="text-slate-400">→</span>}
-            <span className={`rounded-md border px-3 py-1.5 ${cls[st]}`}>
+            <span className={`rounded-xl border px-3 py-1.5 ${cls[st]}`}>
               <span className="block text-xs opacity-75">{APPROVAL_STEP_LABEL[s.kind]}{mark[st] && ` ・${mark[st]}`}</span>
               {stepWho(s, employees)}
             </span>

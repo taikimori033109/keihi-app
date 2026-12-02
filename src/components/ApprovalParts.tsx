@@ -30,7 +30,7 @@ export function ApprovalPanel({ item, me, employees, busy, onApprove, onReturn }
       )}
       <label className="block text-sm">
         <span className="text-slate-700">コメント(差し戻すときは必須)</span>
-        <textarea className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2" rows={2} value={comment} onChange={(e) => setComment(e.target.value)} />
+        <textarea className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2" rows={2} value={comment} onChange={(e) => setComment(e.target.value)} />
       </label>
       <div className="mt-3 flex flex-wrap gap-2">
         <Button disabled={busy} onClick={() => void run(onApprove)}>承認する</Button>

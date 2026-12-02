@@ -35,7 +35,7 @@ export function TripTable({ trips, employees, showApplicant = false, settledIds,
               <td className="py-2 pr-3 whitespace-nowrap">{period(t)}</td>
               {showApplicant && <td className="py-2 pr-3 whitespace-nowrap">{nameOf(t.applicantId)}</td>}
               <td className="py-2 pr-3">
-                <Link to={`/trips/${t.id}`} className="font-medium text-sky-700 hover:underline">{t.destination || '(行き先なし)'}</Link>
+                <Link to={`/trips/${t.id}`} className="link">{t.destination || '(行き先なし)'}</Link>
                 <span className="block text-xs text-slate-500">{t.purpose}</span>
               </td>
               <td className="py-2 whitespace-nowrap">

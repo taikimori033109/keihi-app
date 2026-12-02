@@ -17,7 +17,7 @@ const toAmount = (v: string): number | null => {
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return <label className="block text-sm"><span className="text-slate-600">{label}</span><span className="mt-1 block">{children}</span></label>
 }
-const inputCls = 'w-full rounded-md border border-slate-300 bg-white px-2 py-1.5'
+const inputCls = 'w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5'
 
 export default function RecordsPage() {
   const { view, me } = useApp()
@@ -34,7 +34,7 @@ export default function RecordsPage() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-bold text-slate-900">電子帳簿の検索</h1>
+      <h1 className="page-title">電子帳簿の検索</h1>
       <Card tour="records-search">
         <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
           <Field label="取引日(から)"><input type="date" className={inputCls} value={form.dateFrom} onChange={(e) => set('dateFrom', e.target.value)} /></Field>
@@ -63,7 +63,7 @@ export default function RecordsPage() {
                     <td className="py-2 pr-3">{line.payee}</td>
                     <td className="py-2 pr-3 text-right tabular-nums">{yen(line.amount)}</td>
                     <td className="py-2 pr-3">
-                      <Link to={`/expenses/${expense.id}`} className="text-sky-700 hover:underline">{expense.title || '(件名なし)'}</Link>
+                      <Link to={`/expenses/${expense.id}`} className="link">{expense.title || '(件名なし)'}</Link>
                       {expense.revisions.length > 0 && <span className="ml-1 rounded bg-slate-100 px-1.5 text-xs text-slate-600">訂正あり</span>}
                     </td>
                     <td className="py-2 pr-3 whitespace-nowrap">{nameOf(expense.applicantId)}</td>

@@ -16,11 +16,11 @@ const toInt = (v: string) => {
   return t === '' ? Number.NaN : Number(t)
 }
 
-const inputCls = 'w-full rounded-md border border-slate-300 px-3 py-2'
+const inputCls = 'w-full rounded-lg border border-slate-200 px-3 py-2'
 
 function AccountSelect({ label, accounts, value, onChange }: { label: string; accounts: readonly Account[]; value: string; onChange: (v: string) => void }) {
   return (
-    <select aria-label={label} className="w-40 rounded-md border border-slate-300 bg-white px-2 py-1.5" value={value} onChange={(e) => onChange(e.target.value)}>
+    <select aria-label={label} className="w-40 rounded-lg border border-slate-200 bg-white px-2 py-1.5" value={value} onChange={(e) => onChange(e.target.value)}>
       {accounts.map((a) => <option key={a.id} value={a.id}>{a.name || '(名前なし)'}</option>)}
     </select>
   )
@@ -66,7 +66,7 @@ export default function SettingsPage() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-bold text-slate-900">会社の設定</h1>
+      <h1 className="page-title">会社の設定</h1>
       {message && <Notice kind={message.kind}>{message.text}</Notice>}
       <Card title={company.name}>
         <div className="space-y-5 text-sm">
@@ -126,7 +126,7 @@ export default function SettingsPage() {
                 ))}
               </tbody>
             </table>
-            <button type="button" className="mt-2 text-sm text-sky-700 hover:underline" onClick={() => {
+            <button type="button" className="mt-2 text-sm link" onClick={() => {
               setAcc((s) => ({ ...s, accounts: [...s.accounts, { id: `custom-${Date.now()}-${newAccountSeq}`, code: '', name: '' }] }))
               setNewAccountSeq((n) => n + 1)
             }}>勘定科目を足す</button>

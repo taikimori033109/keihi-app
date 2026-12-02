@@ -123,14 +123,14 @@ export default function ExpenseDetailPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-xl font-bold text-slate-900">{x.title || '(件名なし)'}</h1>
+        <h1 className="page-title">{x.title || '(件名なし)'}</h1>
         <StatusBadge status={x.status} />
       </div>
       {message && <Notice kind={message.kind}>{message.text}</Notice>}
       {x.journalExportedAt && me.isAccounting && <p className="text-sm text-slate-600">仕訳: {dateTime(x.journalExportedAt)} に書き出し済み</p>}
       {trip && (
         <p className="text-sm text-slate-600">
-          出張「<Link to={`/trips/${trip.id}`} className="text-sky-700 hover:underline">{trip.destination}</Link>」({ymd(trip.startDate)} 〜 {ymd(trip.endDate)})の精算です。
+          出張「<Link to={`/trips/${trip.id}`} className="link">{trip.destination}</Link>」({ymd(trip.startDate)} 〜 {ymd(trip.endDate)})の精算です。
         </p>
       )}
 
@@ -141,7 +141,7 @@ export default function ExpenseDetailPage() {
           )}
           <label className="block text-sm">
             <span className="text-slate-700">コメント(差し戻すときは必須)</span>
-            <textarea className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2" rows={2} value={comment} onChange={(e) => setComment(e.target.value)} />
+            <textarea className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2" rows={2} value={comment} onChange={(e) => setComment(e.target.value)} />
           </label>
           <div className="mt-3 flex flex-wrap gap-2">
             <Button disabled={busy} onClick={() => void run(() => approveExpense(x.id, comment), '承認しました')}>承認する</Button>
@@ -152,7 +152,7 @@ export default function ExpenseDetailPage() {
 
       {mine && (isEditable(x) || x.status === 'pending') && (
         <div className="flex flex-wrap gap-2">
-          {isEditable(x) && <Link to={`/expenses/${x.id}/edit`} className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50">直す</Link>}
+          {isEditable(x) && <Link to={`/expenses/${x.id}/edit`} className="btn-secondary">直す</Link>}
           {isEditable(x) && <Button disabled={busy} onClick={() => void run(() => submitExpense(x.id), '申請しました')}>申請する</Button>}
           {x.status === 'draft' && !wasEverSubmitted(x) && <Button variant="danger" disabled={busy} onClick={() => void remove()}>下書きを消す</Button>}
           {x.status === 'pending' && <Button variant="secondary" disabled={busy} onClick={() => void run(() => withdrawExpense(x.id), '取り下げました(下書きに戻りました)')}>取り下げる</Button>}
@@ -188,7 +188,7 @@ export default function ExpenseDetailPage() {
           </ol>
         )}
       </Card>
-      <Link to="/expenses" className="inline-block text-sm text-sky-700 hover:underline">← 立替経費の一覧へ</Link>
+      <Link to="/expenses" className="inline-block text-sm link">← 立替経費の一覧へ</Link>
     </div>
   )
 }

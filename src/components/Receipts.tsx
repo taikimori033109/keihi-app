@@ -19,7 +19,7 @@ export function ReceiptThumbs({ files, onRemove }: { files: readonly StoredFile[
               : <span className="flex h-full items-center justify-center text-sm text-slate-600">PDF</span>}
           </button>
           <p className="mt-1 truncate text-xs text-slate-600" title={f.name}>{f.name}</p>
-          {onRemove && <button type="button" onClick={() => onRemove(f.id)} className="text-xs text-red-700 hover:underline" aria-label={`${f.name} を外す`}>外す</button>}
+          {onRemove && <button type="button" onClick={() => onRemove(f.id)} className="text-xs text-rose-600 hover:underline" aria-label={`${f.name} を外す`}>外す</button>}
         </li>
       ))}
     </ul>

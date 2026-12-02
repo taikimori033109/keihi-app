@@ -15,6 +15,7 @@
 - 業務データは必ず `companyId` を持ち、画面に出すときは `src/data/scope.ts` で会社ごとに絞る
 - 保存するデータの形を変えるときは `DATA_VERSION` を上げ、`migrate` に古い版からの変換を足す
 - 業務の計算(承認経路・税・仕訳など)は `src/domain/` の純粋関数にし、テストを書く
+- 見た目は `src/index.css` の決まり(ブランドはインディゴ → バイオレット、状態は下書き=グレー・承認待ち=アンバー・差し戻し=ローズ・承認済み=エメラルド)に合わせる。ボタン・カード・リンク・見出しは `btn-primary` `btn-secondary` `btn-danger` `card` `link` `page-title` を使う
 
 ## クラウド(Claude Code on the web・スマホ)で作業するとき
 

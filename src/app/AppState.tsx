@@ -402,7 +402,7 @@ export function AppStateProvider({ repo, children }: { repo: Repository; childre
     }
   }, [state, repo, setSession, replaceData, updateExpense, updateTrip, mutateData, commit])
 
-  if (error) return <p className="p-6 text-red-700">{error}</p>
+  if (error) return <p className="p-6 text-rose-600">{error}</p>
   if (!value) return <p className="p-6 text-slate-500">読み込み中…</p>
   return (
     <Ctx.Provider value={value}>

@@ -15,7 +15,7 @@ export default function ApprovalsPage() {
   const submittedTrips = view.trips.filter((t) => t.status !== 'draft')
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-bold text-slate-900">承認</h1>
+      <h1 className="page-title">承認</h1>
       <Card title={`あなたの番: 立替経費(${myTurn.length} 件)`}>
         <ExpenseTable expenses={myTurn} employees={view.employees} showApplicant empty="いま承認する立替経費はありません" />
       </Card>

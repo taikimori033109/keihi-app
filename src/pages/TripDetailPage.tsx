@@ -70,7 +70,7 @@ export default function TripDetailPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-xl font-bold text-slate-900">出張: {t.destination || '(行き先なし)'}</h1>
+        <h1 className="page-title">出張: {t.destination || '(行き先なし)'}</h1>
         <StatusBadge status={t.status} />
       </div>
       {message && <Notice kind={message.kind}>{message.text}</Notice>}
@@ -85,7 +85,7 @@ export default function TripDetailPage() {
 
       {mine && (isEditable(t) || t.status === 'pending' || canStartSettlement(t, me, view.expenses)) && (
         <div className="flex flex-wrap gap-2">
-          {isEditable(t) && <Link to={`/trips/${t.id}/edit`} className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50">直す</Link>}
+          {isEditable(t) && <Link to={`/trips/${t.id}/edit`} className="btn-secondary">直す</Link>}
           {isEditable(t) && <Button disabled={busy} onClick={() => void run(() => submitTrip(t.id), '出張を申請しました')}>申請する</Button>}
           {t.status === 'draft' && <Button variant="danger" disabled={busy} onClick={() => void remove()}>下書きを消す</Button>}
           {t.status === 'pending' && <Button variant="secondary" disabled={busy} onClick={() => void run(() => withdrawTrip(t.id), '取り下げました(下書きに戻りました)')}>取り下げる</Button>}
@@ -97,7 +97,7 @@ export default function TripDetailPage() {
         <Card title="精算" tour="trip-settlement">
           <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
             <dt className="text-slate-500">精算の申請</dt>
-            <dd><Link to={`/expenses/${settlement.id}`} className="text-sky-700 hover:underline">{settlement.title}</Link> <StatusBadge status={settlement.status} /></dd>
+            <dd><Link to={`/expenses/${settlement.id}`} className="link">{settlement.title}</Link> <StatusBadge status={settlement.status} /></dd>
             <dt className="text-slate-500">精算の合計</dt><dd className="tabular-nums">{yen(expenseTotal(settlement))}</dd>
             <dt className="text-slate-500">概算との差</dt><dd className="tabular-nums">{diffText(expenseTotal(settlement) - estimate.total)}</dd>
           </dl>
@@ -120,7 +120,7 @@ export default function TripDetailPage() {
       </div>
 
       <Card title="履歴"><HistoryList item={t} employees={view.employees} /></Card>
-      <Link to="/trips" className="inline-block text-sm text-sky-700 hover:underline">← 出張の一覧へ</Link>
+      <Link to="/trips" className="inline-block text-sm link">← 出張の一覧へ</Link>
     </div>
   )
 }

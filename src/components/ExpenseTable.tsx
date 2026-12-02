@@ -41,7 +41,7 @@ export function ExpenseTable({ expenses, employees, showApplicant = false, empty
               {showApplicant && <td className="py-2 pr-3 whitespace-nowrap">{nameOf(x.applicantId)}</td>}
               <td className="py-2 pr-3">{kinds(x)}</td>
               <td className="py-2 pr-3">
-                <Link to={`/expenses/${x.id}`} className="font-medium text-sky-700 hover:underline">{x.title || '(件名なし)'}</Link>
+                <Link to={`/expenses/${x.id}`} className="link">{x.title || '(件名なし)'}</Link>
                 <span className="block text-xs text-slate-500">{x.lines.map((l) => l.payee).filter(Boolean).join('・')}{x.lines.length > 1 && `(明細 ${x.lines.length} 件)`}</span>
               </td>
               <td className="py-2 pr-3 text-right whitespace-nowrap tabular-nums">{yen(expenseTotal(x))}</td>

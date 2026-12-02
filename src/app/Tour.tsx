@@ -47,16 +47,16 @@ export function TourProvider({ children }: { children: ReactNode }) {
     <TourContext.Provider value={value}>
       {children}
       {step && index !== null && (
-        <section role="dialog" aria-label="ガイドツアー" className="fixed inset-x-2 bottom-2 z-50 mx-auto max-w-xl rounded-lg border border-sky-200 bg-white p-4 shadow-xl sm:bottom-4">
-          <p className="text-xs text-sky-700">ガイドツアー {index + 1} / {TOUR_STEPS.length}</p>
+        <section role="dialog" aria-label="ガイドツアー" className="fixed inset-x-2 bottom-2 z-50 mx-auto max-w-xl rounded-2xl border border-indigo-100 bg-white/95 p-4 shadow-2xl shadow-indigo-900/20 ring-1 ring-indigo-500/10 backdrop-blur sm:bottom-4">
+          <p className="text-xs font-medium text-indigo-600">ガイドツアー {index + 1} / {TOUR_STEPS.length}</p>
           <h2 className="mt-1 font-semibold text-slate-900">{step.title}</h2>
           <p className="mt-1 text-sm text-slate-700">{step.body}</p>
           <div className="mt-3 flex items-center gap-2">
             <button type="button" onClick={() => go(null)} className="mr-auto text-sm text-slate-500 hover:underline">ツアーを終える</button>
-            {index > 0 && <button type="button" onClick={() => go(index - 1)} className="rounded-md border border-slate-300 px-3 py-1.5 text-sm">戻る</button>}
+            {index > 0 && <button type="button" onClick={() => go(index - 1)} className="btn-secondary px-3 py-1.5">戻る</button>}
             {index < TOUR_STEPS.length - 1
-              ? <button type="button" onClick={() => go(index + 1)} className="rounded-md bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-600">次へ</button>
-              : <button type="button" onClick={() => go(null)} className="rounded-md bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-600">おわり</button>}
+              ? <button type="button" onClick={() => go(index + 1)} className="btn-primary px-3 py-1.5">次へ</button>
+              : <button type="button" onClick={() => go(null)} className="btn-primary px-3 py-1.5">おわり</button>}
           </div>
         </section>
       )}

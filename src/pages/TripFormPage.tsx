@@ -19,12 +19,12 @@ function Field({ label, error, children }: { label: string; error?: string; chil
         <span className="font-medium text-slate-700">{label}</span>
         <span className="mt-1 block">{children}</span>
       </label>
-      {error && <p className="mt-1 text-xs text-red-700">{error}</p>}
+      {error && <p className="mt-1 text-xs text-rose-600">{error}</p>}
     </div>
   )
 }
 
-const inputCls = 'w-full rounded-md border border-slate-300 bg-white px-3 py-2'
+const inputCls = 'w-full rounded-lg border border-slate-200 bg-white px-3 py-2'
 
 export default function TripFormPage() {
   const { id } = useParams()
@@ -72,7 +72,7 @@ export default function TripFormPage() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-bold text-slate-900">{existing ? '出張申請を直す' : '出張を申請する'}</h1>
+      <h1 className="page-title">{existing ? '出張申請を直す' : '出張を申請する'}</h1>
       {existing?.status === 'returned' && <Notice kind="info">差し戻し: {existing.history.findLast((h) => h.action === 'return')?.comment}</Notice>}
       {message && <Notice kind="error">{message}</Notice>}
       <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
