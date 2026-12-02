@@ -3,15 +3,23 @@
 // ============================================================
 import { APPROVAL_STEP_LABEL, expenseDeduction, expenseTotal, type ApprovalStep, type ExpenseLine } from '@/domain/expense'
 import type { Approvable } from '@/domain/approval'
+import { paymentBreakdown } from '@/domain/card'
 import type { CompanySettings, Employee } from '@/domain/types'
 import { yen } from './format'
 
 /** 合計金額・含まれる消費税・控除できる税額(明細の合計) */
 export function DeductionSummary({ lines, settings }: { lines: readonly ExpenseLine[]; settings: CompanySettings }) {
   const d = expenseDeduction({ lines: [...lines] }, settings)
+  const pay = paymentBreakdown({ lines: [...lines] })
   return (
     <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
       <dt className="text-slate-500">合計(税込)</dt><dd className="font-medium tabular-nums">{yen(expenseTotal({ lines: [...lines] }))}</dd>
+      {pay.card > 0 && (
+        <>
+          <dt className="pl-3 text-slate-500">立替(本人に払う)</dt><dd className="tabular-nums">{yen(pay.reimburse)}</dd>
+          <dt className="pl-3 text-slate-500">法人カード払い</dt><dd className="tabular-nums">{yen(pay.card)}</dd>
+        </>
+      )}
       <dt className="text-slate-500">含まれる消費税</dt><dd className="tabular-nums">{yen(d.tax)}</dd>
       <dt className="text-slate-500">控除できる税額</dt><dd className="font-medium tabular-nums">{yen(d.deductible)}</dd>
       {d.deductible < d.tax && <dd className="col-span-2 text-xs text-amber-800">登録番号の無い明細があるため、控除できない税額が {yen(d.tax - d.deductible)} あります</dd>}

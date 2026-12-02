@@ -63,6 +63,9 @@ describe('CSV', () => {
 })
 
 describe('重複の除外', () => {
+  it('利用先は半角カナと全角の違いをならして比べる', () => {
+    expect(newRowsOnly('card-a', [{ date: '2026-11-05', merchant: 'カフェ', amount: 500 }], [tx('t1', '2026-11-05', 500, { merchant: 'ｶﾌｪ' })]).duplicates).toBe(1)
+  })
   it('取り込み済みの行は除く。同じ行が複数あれば件数で数える。ほかのカードの明細とは比べない', () => {
     const existing = [tx('t1', '2026-11-05', 500, { merchant: 'A' }), tx('t2', '2026-11-05', 500, { merchant: 'B', cardId: 'card-b' })]
     const rows = [

@@ -243,7 +243,8 @@ const CARDS: CorporateCard[] = [
 
 const CARD_IMPORTED_AT = '2026-11-30T09:00:00+09:00'
 const tx = (id: string, cardId: string, date: string, merchant: string, amount: number): CardTransaction => ({
-  id, companyId: CARDS.find((c) => c.id === cardId)!.companyId, cardId, date, merchant, amount, importedAt: new Date(CARD_IMPORTED_AT).toISOString(), match: null,
+  // 取り込みで整えた形(半角カナは全角に)にそろえる
+  id, companyId: CARDS.find((c) => c.id === cardId)!.companyId, cardId, date, merchant: merchant.normalize('NFKC'), amount, importedAt: new Date(CARD_IMPORTED_AT).toISOString(), match: null,
 })
 const CARD_TRANSACTIONS: CardTransaction[] = [
   tx('ct-m-001', 'card-m-sales', '2026-11-20', 'ﾚｽﾄﾗﾝﾐﾎﾝﾃｲ', 68_200),

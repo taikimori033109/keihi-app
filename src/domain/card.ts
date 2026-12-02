@@ -142,7 +142,8 @@ export function decodeCsv(bytes: Uint8Array): string {
 
 // ---- 取り込み(重複の除外) --------------------------------------------------------
 
-const txKey = (cardId: string, r: ParsedRow) => `${cardId}\u0000${r.date}\u0000${r.merchant}\u0000${r.amount}`
+/** 重複を見分けるキー。利用先は半角カナ・全角英数の違いをならして比べる */
+const txKey = (cardId: string, r: ParsedRow) => `${cardId}\u0000${r.date}\u0000${r.merchant.normalize('NFKC').trim()}\u0000${r.amount}`
 
 /**
  * 取り込む行から、すでに取り込み済みの行を除く(同じカード・利用日・利用先・金額)

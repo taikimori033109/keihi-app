@@ -38,6 +38,7 @@ export default function Layout() {
           <NavLink to="/" end className={navClass}>ホーム</NavLink>
           <NavLink to="/expenses" className={navClass}>立替経費</NavLink>
           <NavLink to="/trips" className={navClass}>出張</NavLink>
+          {(me.isAccounting || view.cards.some((c) => c.holderId === me.id)) && <NavLink to="/cards" className={navClass}>法人カード</NavLink>}
           <NavLink to="/approvals" className={navClass}>
             承認{turns > 0 && <span aria-label={`あなたの番 ${turns} 件`} className="ml-1.5 rounded-full bg-sky-600 px-1.5 py-0.5 text-xs text-white">{turns}</span>}
           </NavLink>

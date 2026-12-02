@@ -18,6 +18,7 @@ import {
 } from '@/domain/expense'
 import { deductionLabel, normalizeInvoiceNumber, TAX_CATEGORY_LABEL, type TaxCategory } from '@/domain/invoice'
 import type { CompanySettings } from '@/domain/types'
+import { cardLabel, type CorporateCard } from '@/domain/card'
 
 /** 画面の明細の値(金額・登録番号は文字のまま持つ) */
 interface LineValues extends Omit<ExpenseLine, 'amount' | 'invoiceNumber'> {
@@ -57,11 +58,13 @@ function Field({ label, error, hint, children }: { label: string; error?: string
 
 const inputCls = 'w-full rounded-md border border-slate-300 bg-white px-3 py-2'
 
-function LineEditor({ index, value, errors, settings, canRemove, onChange, onRemove, onAttach }: {
+function LineEditor({ index, value, errors, settings, cards, canRemove, onChange, onRemove, onAttach }: {
   index: number
   value: LineValues
   errors: readonly InputError[]
   settings: CompanySettings
+  /** 申請者が持つ法人カード(支払い方法に出す) */
+  cards: readonly CorporateCard[]
   canRemove: boolean
   onChange: (next: LineValues) => void
   onRemove: () => void
@@ -98,6 +101,13 @@ function LineEditor({ index, value, errors, settings, canRemove, onChange, onRem
             <input className={inputCls} value={value.memo} onChange={(e) => set('memo', e.target.value)} placeholder="例: 東京〜横浜 往復" />
           </Field>
         </div>
+        <Field label="支払い方法">
+          <select className={inputCls} value={value.cardId ?? ''} onChange={(e) => set('cardId', e.target.value === '' ? null : e.target.value)}>
+            <option value="">立替(自分で払った)</option>
+            {cards.map((c) => <option key={c.id} value={c.id}>{cardLabel(c)}</option>)}
+            {value.cardId && !cards.some((c) => c.id === value.cardId) && <option value={value.cardId}>(持っていないカード)</option>}
+          </select>
+        </Field>
         <Field label="税区分">
           <select className={inputCls} value={value.taxCategory} onChange={(e) => set('taxCategory', e.target.value as TaxCategory)}>
             {(Object.keys(TAX_CATEGORY_LABEL) as TaxCategory[]).map((t) => <option key={t} value={t}>{TAX_CATEGORY_LABEL[t]}</option>)}
@@ -155,6 +165,7 @@ export default function ExpenseFormPage() {
   const input: ExpenseInput = { title: title.trim(), lines: lines.map(toLine) }
   const settings = view.company!.settings
   const trip = existing?.tripId ? view.trips.find((t) => t.id === existing.tripId) : undefined
+  const myCards = view.cards.filter((c) => c.holderId === me.id)
   const total = expenseTotal(input)
 
   const save = async (andSubmit: boolean) => {
@@ -221,7 +232,7 @@ export default function ExpenseFormPage() {
               <AutoLineView key={l.id} index={i} line={toLine(l)} settings={settings} />
             ) : (
               <LineEditor
-                key={l.id} index={i} value={l} errors={errors} settings={settings} canRemove={lines.length > 1}
+                key={l.id} index={i} value={l} errors={errors} settings={settings} cards={myCards} canRemove={lines.length > 1}
                 onChange={(next) => updateLine(i, next)} onRemove={() => removeLine(i)} onAttach={(f) => void attach(l.id, f)}
               />
             ))}

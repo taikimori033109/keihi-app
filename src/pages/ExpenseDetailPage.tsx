@@ -14,8 +14,9 @@ import { Button, Card, Notice, StatusBadge } from '@/components/ui'
 import { buildRoute, isEditable, isMyTurn, isSelfCheck } from '@/domain/approval'
 import { APPROVAL_STEP_LABEL, categoryOf, expenseDeduction, expenseTotal, HISTORY_ACTION_LABEL, type ExpenseLine } from '@/domain/expense'
 import { deductionLabel, TAX_CATEGORY_LABEL, type Deduction } from '@/domain/invoice'
+import { cardLabel, type CorporateCard } from '@/domain/card'
 
-function LineView({ index, line, deduction }: { index: number; line: ExpenseLine; deduction: Deduction }) {
+function LineView({ index, line, deduction, card }: { index: number; line: ExpenseLine; deduction: Deduction; card: CorporateCard | undefined }) {
   const files = useFiles(line.receiptIds)
   return (
     <li className="rounded-md border border-slate-200 p-4" aria-label={`明細 ${index + 1}`}>
@@ -26,6 +27,7 @@ function LineView({ index, line, deduction }: { index: number; line: ExpenseLine
       <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
         <dt className="text-slate-500">支払った日</dt><dd>{ymd(line.date)}</dd>
         {line.memo && <><dt className="text-slate-500">内容</dt><dd>{line.memo}</dd></>}
+        <dt className="text-slate-500">支払い方法</dt><dd>{card ? cardLabel(card) : '立替'}</dd>
         <dt className="text-slate-500">税区分</dt><dd>{TAX_CATEGORY_LABEL[line.taxCategory]}</dd>
         <dt className="text-slate-500">登録番号</dt><dd>{line.invoiceNumber ?? 'なし'}</dd>
         <dt className="text-slate-500">控除</dt><dd>{deductionLabel(deduction)}(控除できる税額 {yen(deduction.deductible)})</dd>
@@ -124,7 +126,7 @@ export default function ExpenseDetailPage() {
         <Card title={`明細(${x.lines.length} 件)`}>
           <p className="mb-3 text-sm text-slate-600">申請者: {nameOf(x.applicantId)}</p>
           <ol className="space-y-4">
-            {x.lines.map((l, i) => <LineView key={l.id} index={i} line={l} deduction={deduction.lines[i]} />)}
+            {x.lines.map((l, i) => <LineView key={l.id} index={i} line={l} deduction={deduction.lines[i]} card={view.cards.find((c) => c.id === l.cardId)} />)}
           </ol>
         </Card>
         <div className="space-y-4">

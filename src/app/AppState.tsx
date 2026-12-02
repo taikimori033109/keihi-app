@@ -12,6 +12,7 @@ import { exportJson, importJson } from '@/data/transfer'
 import { approve, FlowError, isEditable, returnToApplicant, submit, withdraw } from '@/domain/approval'
 import { categoryOf, expenseReceiptIds, type Expense, type ExpenseInput } from '@/domain/expense'
 import { canStartSettlement, settlementAutoLines, submitTrip, type Trip, type TripInput } from '@/domain/travel'
+import { autoMatch, foreignCardLines, matchableLines, newRowsOnly, parseCardCsv, type CardMatch, type CardTransaction } from '@/domain/card'
 import type { CompanySettings, Employee } from '@/domain/types'
 import { canEditSettings, validateSettings } from '@/domain/settings'
 import { fixSession, loadSession, saveSession, type Session } from './session'
@@ -49,6 +50,15 @@ interface AppState {
   withdrawTrip(id: string): Promise<void>
   /** 承認済みの出張の精算(日当・宿泊費の明細が入った立替経費の下書き)を作り、その ID を返す */
   startSettlement(tripId: string): Promise<string>
+  /** カード会社の明細(CSV の文字列)を取り込む(経理だけ)。足した件数・取り込み済みで飛ばした件数・読めなかった行 */
+  importCardStatement(cardId: string, csv: string): Promise<{ added: number; duplicates: number; errors: { line: number; message: string }[] }>
+  /** 自動の突合(経理だけ)。結んだ件数を返す */
+  autoMatchCard(cardId: string): Promise<number>
+  /** 手で突合する・外す(経理だけ) */
+  matchCardTransaction(transactionId: string, match: CardMatch): Promise<void>
+  unmatchCardTransaction(transactionId: string): Promise<void>
+  /** 自分のカードの未申請の明細から、立替経費の下書きを作る(明細と結んだ状態で)。その ID を返す */
+  createExpenseFromCard(transactionIds: readonly string[]): Promise<string>
 }
 
 const Ctx = createContext<AppState | null>(null)
@@ -144,6 +154,18 @@ export function AppStateProvider({ repo, children }: { repo: Repository; childre
     [updateItem],
   )
 
+  /** 業務データを変えて保存する(変える関数が FlowError を投げたら、何も保存しない) */
+  const mutateData = useCallback(async (change: (data: AppData, ctx: { me: Employee; view: CompanyView }) => AppData) => {
+    const cur = latest.current
+    if (!cur) throw new FlowError('読み込み中です')
+    const view = companyView(cur.data, cur.session.companyId)
+    const me = view.employees.find((e) => e.id === cur.session.employeeId)
+    if (!me) throw new FlowError('操作する人が見つかりません')
+    const data = change(cur.data, { me, view })
+    await repo.save(data)
+    commit({ ...cur, data })
+  }, [repo, commit])
+
   const value = useMemo<AppState | null>(() => {
     if (!state) return null
     const { data, session } = state
@@ -188,6 +210,12 @@ export function AppStateProvider({ repo, children }: { repo: Repository; childre
           return { ...x, title: input.title, lines, updatedAt: now }
         })
         if (removed.length > 0) await repo.deleteFiles(removed)
+        // 明細を消した・支払い方法を変えたら、その明細と結んでいたカードの明細を外す
+        await mutateData((d) => {
+          const x = d.expenses.find((e) => e.id === id)
+          const stale = (t: CardTransaction) => t.match?.expenseId === id && !x?.lines.some((l) => l.id === t.match!.lineId && l.cardId === t.cardId)
+          return d.cardTransactions.some(stale) ? { ...d, cardTransactions: d.cardTransactions.map((t) => (stale(t) ? { ...t, match: null } : t)) } : d
+        })
         return id
       },
       deleteDraft: async (id) => {
@@ -195,12 +223,21 @@ export function AppStateProvider({ repo, children }: { repo: Repository; childre
         if (!cur) return
         const target = companyView(cur.data, cur.session.companyId).expenses.find((x) => x.id === id)
         if (!target || target.applicantId !== cur.session.employeeId || target.status !== 'draft') throw new FlowError('消せるのは自分の下書きだけです')
-        const nextData = { ...cur.data, expenses: cur.data.expenses.filter((x) => x.id !== id) }
+        const nextData = {
+          ...cur.data,
+          expenses: cur.data.expenses.filter((x) => x.id !== id),
+          // この申請と結んでいたカードの明細は、未申請に戻す
+          cardTransactions: cur.data.cardTransactions.map((t) => (t.match?.expenseId === id ? { ...t, match: null } : t)),
+        }
         await repo.save(nextData)
         await repo.deleteFiles(expenseReceiptIds(target))
         commit({ ...cur, data: nextData })
       },
-      submitExpense: (id) => updateExpense(id, (x, c) => submit(x, c.me, c.view.employees, settings(), c.now)),
+      submitExpense: (id) => updateExpense(id, (x, c) => {
+        const bad = foreignCardLines(x, c.view.cards)
+        if (bad.length > 0) throw new FlowError(`明細 ${bad[0] + 1}: このカードは申請者のカードではありません`)
+        return submit(x, c.me, c.view.employees, settings(), c.now)
+      }),
       approveExpense: (id, comment) => updateExpense(id, (x, c) => approve(x, c.me, c.view.employees, c.now, comment)),
       returnExpense: (id, comment) => updateExpense(id, (x, c) => returnToApplicant(x, c.me, c.view.employees, c.now, comment)),
       withdrawExpense: (id) => updateExpense(id, (x, c) => withdraw(x, c.me, c.now)),
@@ -264,6 +301,71 @@ export function AppStateProvider({ repo, children }: { repo: Repository; childre
         commit({ ...cur, data: nextData })
         return created.id
       },
+      importCardStatement: async (cardId, csv) => {
+        let result = { added: 0, duplicates: 0, errors: [] as { line: number; message: string }[] }
+        await mutateData((d, { me: actor, view: v }) => {
+          if (!actor.isAccounting) throw new FlowError('カードの明細を取り込めるのは経理の担当だけです')
+          const card = v.cards.find((c) => c.id === cardId)
+          if (!card) throw new FlowError('カードが見つかりません')
+          const parsed = parseCardCsv(csv)
+          if (parsed.rows.length === 0 && parsed.errors.length > 0 && parsed.errors[0].line === 1) throw new FlowError(parsed.errors[0].message)
+          const fresh = newRowsOnly(cardId, parsed.rows, v.cardTransactions)
+          const importedAt = new Date().toISOString()
+          const added: CardTransaction[] = fresh.rows.map((r) => ({ id: newId('ct'), companyId: card.companyId, cardId, ...r, importedAt, match: null }))
+          result = { added: added.length, duplicates: fresh.duplicates, errors: parsed.errors }
+          return { ...d, cardTransactions: [...d.cardTransactions, ...added] }
+        })
+        return result
+      },
+      autoMatchCard: async (cardId) => {
+        let count = 0
+        await mutateData((d, { me: actor, view: v }) => {
+          if (!actor.isAccounting) throw new FlowError('突合できるのは経理の担当だけです')
+          const found = new Map(autoMatch(cardId, v.cardTransactions, v.expenses).map((m) => [m.transactionId, m.match]))
+          count = found.size
+          return found.size === 0 ? d : { ...d, cardTransactions: d.cardTransactions.map((t) => (found.has(t.id) ? { ...t, match: found.get(t.id)! } : t)) }
+        })
+        return count
+      },
+      matchCardTransaction: (transactionId, match) => mutateData((d, { me: actor, view: v }) => {
+        if (!actor.isAccounting) throw new FlowError('突合できるのは経理の担当だけです')
+        const t = v.cardTransactions.find((x) => x.id === transactionId)
+        if (!t || t.match) throw new FlowError('このカードの明細は突合できません')
+        const ok = matchableLines(t.cardId, v.expenses, v.cardTransactions).some((c) => c.expense.id === match.expenseId && c.line.id === match.lineId)
+        if (!ok) throw new FlowError('この申請の明細とは突合できません(同じカードの、申請済みで、まだ結ばれていない明細だけ)')
+        return { ...d, cardTransactions: d.cardTransactions.map((x) => (x.id === transactionId ? { ...x, match } : x)) }
+      }),
+      unmatchCardTransaction: (transactionId) => mutateData((d, { me: actor, view: v }) => {
+        if (!actor.isAccounting) throw new FlowError('突合を外せるのは経理の担当だけです')
+        if (!v.cardTransactions.some((x) => x.id === transactionId)) throw new FlowError('カードの明細が見つかりません')
+        return { ...d, cardTransactions: d.cardTransactions.map((x) => (x.id === transactionId ? { ...x, match: null } : x)) }
+      }),
+      createExpenseFromCard: async (transactionIds) => {
+        let createdId = ''
+        await mutateData((d, { me: actor, view: v }) => {
+          const txs = transactionIds.map((tid) => v.cardTransactions.find((t) => t.id === tid))
+          if (txs.length === 0 || txs.some((t) => !t || t.match !== null)) throw new FlowError('未申請のカードの明細を選んでください')
+          if (txs.some((t) => v.cards.find((c) => c.id === t!.cardId)?.holderId !== actor.id)) throw new FlowError('自分のカードの明細だけ申請できます')
+          const now = new Date().toISOString()
+          const sorted = [...(txs as CardTransaction[])].sort((a, b) => a.date.localeCompare(b.date))
+          const lines = sorted.map((t) => ({
+            id: newId('l'), date: t.date, category: 'other' as const, payee: t.merchant, memo: '', amount: t.amount,
+            taxCategory: 'standard10' as const, invoiceNumber: null, receiptIds: [], cardId: t.cardId,
+          }))
+          const created: Expense = {
+            id: newId('x'), companyId: actor.companyId, applicantId: actor.id, title: '', lines, tripId: null,
+            status: 'draft', route: [], currentStep: 0, history: [], createdAt: now, updatedAt: now,
+          }
+          createdId = created.id
+          const lineOf = new Map(sorted.map((t, i) => [t.id, lines[i].id]))
+          return {
+            ...d,
+            expenses: [...d.expenses, created],
+            cardTransactions: d.cardTransactions.map((t) => (lineOf.has(t.id) ? { ...t, match: { expenseId: created.id, lineId: lineOf.get(t.id)! } } : t)),
+          }
+        })
+        return createdId
+      },
       updateSettings: async (next) => {
         const cur = latest.current
         if (!cur) return
@@ -276,7 +378,7 @@ export function AppStateProvider({ repo, children }: { repo: Repository; childre
         commit({ ...cur, data: nextData })
       },
     }
-  }, [state, repo, setSession, replaceData, updateExpense, updateTrip, commit])
+  }, [state, repo, setSession, replaceData, updateExpense, updateTrip, mutateData, commit])
 
   if (error) return <p className="p-6 text-red-700">{error}</p>
   if (!value) return <p className="p-6 text-slate-500">読み込み中…</p>
