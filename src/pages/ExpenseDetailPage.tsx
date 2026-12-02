@@ -52,7 +52,7 @@ function RevisionList({ expense }: { expense: Expense }) {
   const nameOf = (id: string) => view.employees.find((e) => e.id === id)?.name ?? '(不明)'
   const fileName = (id: string) => files.find((f) => f.id === id)?.name ?? id
   return (
-    <Card title={`訂正の履歴(${expense.revisions.length} 回)`}>
+    <Card title={`訂正の履歴(${expense.revisions.length} 回)`} tour="revisions">
       <ol className="space-y-3 text-sm">
         {expense.revisions.map((r, i) => (
           <li key={i}>
@@ -168,7 +168,7 @@ export default function ExpenseDetailPage() {
         </Card>
         <div className="space-y-4">
           <Card title="合計と控除の見込み"><DeductionSummary lines={x.lines} settings={settings} /></Card>
-          <Card title="承認経路"><RouteView route={route} expense={x} employees={view.employees} /></Card>
+          <Card title="承認経路" tour="approval-route"><RouteView route={route} expense={x} employees={view.employees} /></Card>
         </div>
       </div>
 

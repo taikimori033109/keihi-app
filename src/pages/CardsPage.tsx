@@ -134,7 +134,7 @@ function Reconcile({ onMessage }: { onMessage: (m: Message) => void }) {
   }
 
   return (
-    <Card title="カードの明細と突合(経理)">
+    <Card title="カードの明細と突合(経理)" tour="card-reconcile">
       <div className="flex flex-wrap items-end gap-4 text-sm">
         <label className="block">
           <span className="text-slate-600">カード</span>

@@ -31,9 +31,10 @@ export function Notice({ kind, children }: { kind: 'ok' | 'error' | 'info'; chil
   return <p role={kind === 'error' ? 'alert' : 'status'} className={`rounded-md px-3 py-2 text-sm ${cls}`}>{children}</p>
 }
 
-export function Card({ title, children, actions }: { title?: string; children: ReactNode; actions?: ReactNode }) {
+/** 枠。tour はガイドツアーで目立たせるときの名前(data-tour) */
+export function Card({ title, children, actions, tour }: { title?: string; children: ReactNode; actions?: ReactNode; tour?: string }) {
   return (
-    <section className="rounded-lg border border-slate-200 bg-white p-5">
+    <section data-tour={tour} className="rounded-lg border border-slate-200 bg-white p-5">
       {(title || actions) && (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           {title && <h2 className="font-semibold text-slate-900">{title}</h2>}

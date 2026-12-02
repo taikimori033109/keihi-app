@@ -1,5 +1,6 @@
 import { createHashRouter, RouterProvider } from 'react-router'
 import Layout from '@/app/Layout'
+import { TourProvider } from '@/app/Tour'
 import HomePage from '@/pages/HomePage'
 import DataPage from '@/pages/DataPage'
 import ExpensesPage from '@/pages/ExpensesPage'
@@ -18,7 +19,7 @@ import RecordsPage from '@/pages/RecordsPage'
 const router = createHashRouter([
   {
     path: '/',
-    element: <Layout />,
+    element: <TourProvider><Layout /></TourProvider>,
     children: [
       { index: true, element: <HomePage /> },
       { path: 'expenses', element: <ExpensesPage /> },

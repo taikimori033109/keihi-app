@@ -35,7 +35,7 @@ export default function RecordsPage() {
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-bold text-slate-900">電子帳簿の検索</h1>
-      <Card>
+      <Card tour="records-search">
         <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
           <Field label="取引日(から)"><input type="date" className={inputCls} value={form.dateFrom} onChange={(e) => set('dateFrom', e.target.value)} /></Field>
           <Field label="取引日(まで)"><input type="date" className={inputCls} value={form.dateTo} onChange={(e) => set('dateTo', e.target.value)} /></Field>

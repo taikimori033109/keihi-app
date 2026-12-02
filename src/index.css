@@ -3,3 +3,11 @@
 body {
   @apply bg-slate-50 text-slate-800 antialiased;
 }
+
+/* ガイドツアーで目立たせる部品 */
+.tour-highlight {
+  outline: 3px solid #0369a1;
+  outline-offset: 4px;
+  border-radius: 0.5rem;
+  scroll-margin-bottom: 12rem;
+}

@@ -94,7 +94,7 @@ export default function TripDetailPage() {
       )}
 
       {settlement && (
-        <Card title="精算">
+        <Card title="精算" tour="trip-settlement">
           <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
             <dt className="text-slate-500">精算の申請</dt>
             <dd><Link to={`/expenses/${settlement.id}`} className="text-sky-700 hover:underline">{settlement.title}</Link> <StatusBadge status={settlement.status} /></dd>

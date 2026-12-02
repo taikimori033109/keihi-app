@@ -4,9 +4,11 @@
 import { rolesOf } from '@/domain/types'
 import { gradeOf } from '@/domain/travel'
 import { useApp } from '@/app/AppState'
+import { useTour } from '@/app/tour-context'
 
 export default function HomePage() {
   const { view, me } = useApp()
+  const { start } = useTour()
   const roles = rolesOf(me, view.employees)
   return (
     <div className="space-y-6">
@@ -25,7 +27,11 @@ export default function HomePage() {
         </ul>
       </section>
       <section className="rounded-lg border border-slate-200 bg-white p-5">
-        <h2 className="font-semibold text-slate-900">試し方(株式会社ミホン商事)</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold text-slate-900">試し方(株式会社ミホン商事)</h2>
+          <button type="button" onClick={start} className="rounded-md bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-600">ガイドツアーを始める</button>
+        </div>
+        <p className="mt-1 text-xs text-slate-500">ツアーは、操作する人と画面を自動で切り替えながら、主な機能を順に案内します(初期データのままだと、案内どおりに見られます)。</p>
         <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm text-slate-600">
           <li>操作する人を「試験 太郎」にして、「立替経費」から申請します。明細は何件でも足せて、合計が 5 万円以上なら上長の上長(社長)の承認も入ります。</li>
           <li>「架空 花子」(上長)に切り替えて、「承認」から承認か差し戻しをします。</li>

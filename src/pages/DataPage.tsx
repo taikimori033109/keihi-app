@@ -52,7 +52,7 @@ export default function DataPage() {
           <p className="text-sm text-slate-600">書き出した JSON ファイルを読み込み、いまのデータと置き換えます。</p>
           <input type="file" accept="application/json,.json" aria-label="JSON ファイル" onChange={(e) => void upload(e.target.files?.[0])} className="mt-2 text-sm" />
         </div>
-        <div>
+        <div data-tour="data-reset">
           <h2 className="font-semibold text-slate-900">初期データに戻す</h2>
           <p className="text-sm text-slate-600">デモの最初の状態に戻します。</p>
           <button type="button" onClick={() => void reset()} className="mt-2 rounded-md border border-red-300 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50">初期データに戻す</button>

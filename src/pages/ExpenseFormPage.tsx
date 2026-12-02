@@ -227,7 +227,7 @@ export default function ExpenseFormPage() {
           <Field label="目的(件名)" error={errors.find((e) => e.field === 'title')?.message}>
             <input className={inputCls} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="例: 取引先訪問(横浜)" />
           </Field>
-          <div className="mt-5 space-y-4">
+          <div className="mt-5 space-y-4" data-tour="expense-lines">
             {lines.map((l, i) => categoryOf(l.category).isTravelAllowance ? (
               <AutoLineView key={l.id} index={i} line={toLine(l)} settings={settings} />
             ) : (

@@ -25,6 +25,8 @@ interface AppState {
   me: Employee
   switchCompany(companyId: string): void
   switchEmployee(employeeId: string): void
+  /** 会社と操作する人を一度に切り替える(ガイドツアー)。その会社にいない人なら、その会社の最初の人 */
+  switchTo(companyId: string, employeeId: string): void
   resetToSeed(): Promise<void>
   exportData(): Promise<string>
   importData(text: string): Promise<void>
@@ -184,6 +186,7 @@ export function AppStateProvider({ repo, children }: { repo: Repository; childre
       data, session, view, me,
       switchCompany: (companyId) => { const s = fixSession(data, { companyId, employeeId: '' }); if (s) setSession(s) },
       switchEmployee: (employeeId) => setSession({ companyId: session.companyId, employeeId }),
+      switchTo: (companyId, employeeId) => { const s = fixSession(latest.current?.data ?? data, { companyId, employeeId }); if (s) setSession(s) },
       resetToSeed: () => replaceData(seedData(), seedFiles()),
       exportData: async () => exportJson(data, await repo.allFiles()),
       importData: async (text) => { const r = importJson(text); await replaceData(r.data, r.files) },

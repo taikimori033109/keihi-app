@@ -64,7 +64,7 @@ export default function JournalPage() {
     <div className="space-y-4">
       <h1 className="text-xl font-bold text-slate-900">仕訳の書き出し</h1>
       {message && <Notice kind={message.kind}>{message.text}</Notice>}
-      <Card>
+      <Card tour="journal-settings">
         <div className="flex flex-wrap items-end gap-4 text-sm">
           <label><span className="text-slate-600">期間(支払った日)の始め</span><input type="date" className={inputCls} value={range.from} onChange={(e) => setRange((r) => ({ ...r, from: e.target.value }))} /></label>
           <label><span className="text-slate-600">終わり</span><input type="date" className={inputCls} value={range.to} onChange={(e) => setRange((r) => ({ ...r, to: e.target.value }))} /></label>
