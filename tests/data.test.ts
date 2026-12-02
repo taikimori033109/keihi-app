@@ -30,6 +30,7 @@ describe('migrate(版の変換)', () => {
       lines: [{ id: 'x1-1', date: '2026-11-01', category: 'train', payee: '架空鉄道', memo: '', amount: 500, taxCategory: 'standard10', invoiceNumber: null, receiptIds: ['f1'], cardId: null }],
       tripId: null,
       journalExportedAt: null,
+      revisions: [],
     }])
   })
   it('版 3 は、会社に既定の旅費規程、社員に旅費の区分(未設定)、立替経費に出張なし、出張申請を空で足す', () => {
@@ -64,6 +65,10 @@ describe('migrate(版の変換)', () => {
     const d = migrate(v5)
     expect(d.companies[0].settings.accounts).toEqual(DEFAULT_ACCOUNT_SETTINGS)
     expect(d.expenses[0].journalExportedAt).toBeNull()
+  })
+  it('版 6 は、申請に訂正の履歴(空)を足す', () => {
+    const v6 = { version: 6, companies: [], employees: [], trips: [], cards: [], cardTransactions: [], expenses: [{ id: 'x1', title: 't', lines: [] }] }
+    expect(migrate(v6).expenses[0].revisions).toEqual([])
   })
   it('版 1 は、会社に既定の設定を入れ、立替経費を空で足して今の版にする', () => {
     const v1 = { version: 1, companies: [{ id: 'c1', name: '会社' }], employees: [] }
@@ -100,7 +105,7 @@ describe('保存先(Repository)', () => {
     })
     it(`${name}: ファイルを 1 件ずつ保存・取得・削除・入れ替えできる。clear でファイルも消える`, async () => {
       const repo = make()
-      const f = (id: string): StoredFile => ({ id, companyId: 'c', name: `${id}.png`, type: 'image/png', dataUrl: 'data:image/png;base64,AA==' })
+      const f = (id: string): StoredFile => ({ id, companyId: 'c', name: `${id}.png`, type: 'image/png', dataUrl: 'data:image/png;base64,AA==', addedAt: null })
       await repo.putFile(f('a'))
       await repo.putFile(f('b'))
       expect((await repo.getFiles(['b', 'nope', 'a'])).map((x) => x.id)).toEqual(['b', 'a'])
@@ -126,7 +131,7 @@ describe('書き出し・読み込み', () => {
     expect(importJson(JSON.stringify({ app: 'keihi-app', data: v1 })).files).toEqual([])
     const good = { id: 'f1', companyId: 'c1', name: 'a.png', type: 'image/png', dataUrl: 'data:image/png;base64,AA==' }
     const files = [good, { ...good, id: 'f2', companyId: 'other' }, { ...good, id: 'f3', dataUrl: 'https://example.com/a.png' }, { id: 'f4' }]
-    expect(importJson(JSON.stringify({ app: 'keihi-app', data: v1, files })).files).toEqual([good])
+    expect(importJson(JSON.stringify({ app: 'keihi-app', data: v1, files })).files).toEqual([{ ...good, addedAt: null }]) // 付けた日時が無い古いファイルは null
   })
   it('JSON でない・このアプリの書き出しでない・中身が壊れているときは DataFormatError(理由つき)', () => {
     expect(() => importJson('{')).toThrow('JSON として読めません')

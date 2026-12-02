@@ -18,7 +18,7 @@ const line = (id: string, over: Partial<ExpenseLine> = {}): ExpenseLine => ({
   id, date: '2026-11-12', category: 'meeting', payee: '喫茶ダミー', memo: '', amount: 3_300, taxCategory: 'standard10', invoiceNumber: null, receiptIds: [], cardId: null, ...over,
 })
 const expense = (id: string, lines: ExpenseLine[], over: Partial<Expense> = {}): Expense => ({
-  id, companyId: 'c', applicantId: 'e1', title: '打ち合わせ', lines, tripId: null, journalExportedAt: null, status: 'approved',
+  id, companyId: 'c', applicantId: 'e1', title: '打ち合わせ', lines, tripId: null, journalExportedAt: null, revisions: [], status: 'approved',
   route: [], currentStep: 0, history: [], createdAt: '2026-11-13T00:00:00.000Z', updatedAt: '', ...over,
 })
 const nov = { from: '2026-11-01', to: '2026-11-30', includeExported: false }

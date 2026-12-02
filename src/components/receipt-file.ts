@@ -37,7 +37,7 @@ async function shrinkImage(file: File, dataUrl: string): Promise<{ dataUrl: stri
 }
 
 /** 選ばれたファイルを、保存できる形にする。画像と PDF だけ。大きすぎればエラー */
-export async function fileToStored(file: File): Promise<Omit<StoredFile, 'id' | 'companyId'>> {
+export async function fileToStored(file: File): Promise<Omit<StoredFile, 'id' | 'companyId' | 'addedAt'>> {
   if (!file.type.startsWith('image/') && file.type !== 'application/pdf') throw new Error('画像か PDF を選んでください')
   const shrunk = await shrinkImage(file, await readAsDataUrl(file))
   // data: URL の長さから、おおよその大きさを出す

@@ -10,6 +10,7 @@ import { approve, returnToApplicant, submit } from '@/domain/approval'
 import type { Expense, ExpenseLine } from '@/domain/expense'
 import { settlementAutoLines, submitTrip, type Trip, type TripInput } from '@/domain/travel'
 import type { CardTransaction, CorporateCard } from '@/domain/card'
+import { diffExpense } from '@/domain/ebook'
 import { DEFAULT_COMPANY_SETTINGS, type Company, type Employee } from '@/domain/types'
 import { DEFAULT_ACCOUNT_SETTINGS } from '@/domain/accounts'
 import { DATA_VERSION, type AppData, type StoredFile } from './schema'
@@ -85,8 +86,14 @@ interface SeedExpense {
   /** 出張の精算なら、その出張申請の ID(日当・宿泊費の明細が自動で足される) */
   tripId?: string
   /** 申請のあとの操作(承認する人・差し戻す人と理由)。undefined なら下書きのまま */
-  steps?: ({ approve: string; comment?: string } | { return: string; comment: string })[]
+  steps?: SeedExpenseStep[]
 }
+
+/** 申請のあとの操作。fix は差し戻しのあとに申請者が直して申請し直す(訂正の履歴が残る) */
+type SeedExpenseStep =
+  | { approve: string; comment?: string }
+  | { return: string; comment: string }
+  | { fix: (x: Expense, addReceipt: (lineIndex: number) => string) => Pick<Expense, 'title' | 'lines'> }
 
 const SEED_EXPENSES: SeedExpense[] = [
   {
@@ -109,9 +116,20 @@ const SEED_EXPENSES: SeedExpense[] = [
     ],
   },
   {
-    id: 'x-m-003', applicantId: 'e-m-sales-2', title: '展示会の準備', steps: [{ approve: 'e-m-sales-mgr' }],
+    // 差し戻し → 金額を直し・領収書を付けて申請し直し → 上長が承認(訂正の履歴が残る見本)
+    id: 'x-m-003', applicantId: 'e-m-sales-2', title: '展示会の準備',
+    steps: [
+      { return: 'e-m-sales-mgr', comment: '名札ケースの金額が領収書と違います。喫茶の領収書も付けてください' },
+      {
+        fix: (x, addReceipt) => ({
+          title: x.title,
+          lines: x.lines.map((l, i) => (i === 0 ? { ...l, amount: 2_890 } : { ...l, receiptIds: [...l.receiptIds, addReceipt(i)] })),
+        }),
+      },
+      { approve: 'e-m-sales-mgr' },
+    ],
     lines: [
-      { date: '2026-11-18', category: 'supplies', payee: 'ダミー文具店', memo: '名札ケース 20 個', amount: 2_980, taxCategory: 'standard10', invoiceNumber: null, withReceipt: true },
+      { date: '2026-11-18', category: 'supplies', payee: 'ダミー文具店', memo: '名札ケース 20 個', amount: 2_980, taxCategory: 'standard10', invoiceNumber: null, withReceipt: true }, // 最初は打ち間違い(正しくは 2,890)
       { date: '2026-11-18', category: 'meeting', payee: '喫茶ダミー', memo: '準備の打ち合わせ(飲み物)', amount: 864, taxCategory: 'reduced8', invoiceNumber: null, withReceipt: false },
     ],
   },
@@ -223,7 +241,7 @@ function buildExpenses(): { expenses: Expense[]; files: StoredFile[] } {
       const receiptIds: string[] = []
       if (withReceipt) {
         const fileId = `f-${id}`
-        files.push({ id: fileId, companyId: company.id, name: `領収書_${l.payee}.svg`, type: 'image/svg+xml', dataUrl: receiptSvg(l.payee, l.amount, l.date, l.invoiceNumber) })
+        files.push({ id: fileId, companyId: company.id, name: `領収書_${l.payee}.svg`, type: 'image/svg+xml', dataUrl: receiptSvg(l.payee, l.amount, l.date, l.invoiceNumber), addedAt: new Date(t).toISOString() })
         receiptIds.push(fileId)
       }
       return { id, memo: '', cardId: null, ...l, receiptIds }
@@ -235,15 +253,28 @@ function buildExpenses(): { expenses: Expense[]; files: StoredFile[] } {
     }
     const created = new Date(t).toISOString()
     let x: Expense = {
-      id: s.id, companyId: company.id, applicantId: applicant.id, title: s.title, lines, tripId: trip?.id ?? null, journalExportedAt: null,
+      id: s.id, companyId: company.id, applicantId: applicant.id, title: s.title, lines, tripId: trip?.id ?? null, journalExportedAt: null, revisions: [],
       status: 'draft', route: [], currentStep: 0, history: [], createdAt: created, updatedAt: created,
     }
     if (s.steps) {
       x = submit(x, applicant, EMPLOYEES, company.settings, at())
       for (const step of s.steps) {
-        x = 'approve' in step
-          ? approve(x, who(step.approve), EMPLOYEES, at(), step.comment)
-          : returnToApplicant(x, who(step.return), EMPLOYEES, at(), step.comment)
+        if ('fix' in step) {
+          const when = at()
+          const before = x
+          const after = step.fix(x, (lineIndex) => {
+            const l = x.lines[lineIndex]
+            const fileId = `f-${l.id}-fix`
+            files.push({ id: fileId, companyId: company.id, name: `領収書_${l.payee}.svg`, type: 'image/svg+xml', dataUrl: receiptSvg(l.payee, l.amount, l.date, l.invoiceNumber), addedAt: when.toISOString() })
+            return fileId
+          })
+          x = { ...x, ...after, revisions: [...x.revisions, { at: when.toISOString(), actorId: applicant.id, changes: diffExpense(before, after) }], updatedAt: when.toISOString() }
+          x = submit(x, applicant, EMPLOYEES, company.settings, at())
+        } else {
+          x = 'approve' in step
+            ? approve(x, who(step.approve), EMPLOYEES, at(), step.comment)
+            : returnToApplicant(x, who(step.return), EMPLOYEES, at(), step.comment)
+        }
       }
     }
     expenses.push(x)

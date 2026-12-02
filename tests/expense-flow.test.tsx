@@ -125,15 +125,18 @@ describe('立替経費の流れ', () => {
     await waitFor(() => expect(screen.queryByLabelText(/あなたの番/)).toBeNull())
   })
 
-  it('取り下げると下書きに戻り、下書きは消せる', async () => {
+  it('取り下げると下書きに戻る。一度申請したものは消せない(電子帳簿保存法)。申請していない下書きは消せる', async () => {
     const repo = renderApp()
     await actAs('e-m-sales-1')
     go('#/expenses/x-m-001')
     fireEvent.click(await screen.findByRole('button', { name: '取り下げる' }))
     expect(await screen.findByText('取り下げました(下書きに戻りました)')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: '下書きを消す' })).toBeNull()
+    go('#/expenses/x-m-006') // 申請したことの無い下書き
     window.confirm = () => true
-    fireEvent.click(screen.getByRole('button', { name: '下書きを消す' }))
-    await waitFor(async () => expect((await saved(repo)).expenses.some((e) => e.id === 'x-m-001')).toBe(false))
+    fireEvent.click(await screen.findByRole('button', { name: '下書きを消す' }))
+    await waitFor(async () => expect((await saved(repo)).expenses.some((e) => e.id === 'x-m-006')).toBe(false))
+    expect((await saved(repo)).expenses.find((e) => e.id === 'x-m-001')?.status).toBe('draft')
   })
 
   it('ほかの会社の申請は、URL を直接開いても見えない', async () => {
@@ -164,7 +167,7 @@ describe('データの版の変換(画面から)', () => {
   })
 
   it('どの申請からも使われていないファイルは、読み込みのときに消す', async () => {
-    const orphan = { id: 'f-orphan', companyId: 'c-mihon', name: 'a.png', type: 'image/png', dataUrl: 'data:image/png;base64,AA==' }
+    const orphan = { id: 'f-orphan', companyId: 'c-mihon', name: 'a.png', type: 'image/png', dataUrl: 'data:image/png;base64,AA==', addedAt: null }
     const repo = createMemoryRepository(seedData(), [orphan])
     renderApp(repo)
     await screen.findByRole('heading', { name: '株式会社ミホン商事' })

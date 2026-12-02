@@ -4,6 +4,7 @@
 // ============================================================
 import { deductionOf, INVOICE_NUMBER_PATTERN, type Deduction, type TaxCategory } from './invoice'
 import type { CompanySettings } from './types'
+import type { Revision } from './ebook'
 
 export type ExpenseCategoryId = 'train' | 'taxi' | 'meeting' | 'entertainment' | 'supplies' | 'communication' | 'books' | 'other' | 'dailyAllowance' | 'lodging'
 
@@ -114,6 +115,8 @@ export interface Expense {
   tripId: string | null
   /** 仕訳を書き出した日時(会計ソフトへの二重の取り込みを防ぐ印)。まだなら null */
   journalExportedAt: string | null
+  /** 申請したあとの訂正の履歴(電子帳簿保存法の訂正・削除の履歴) */
+  revisions: Revision[]
   status: ExpenseStatus
   /** 申請したときに決めた承認の段(あとで組織が変わっても変えない) */
   route: ApprovalStep[]

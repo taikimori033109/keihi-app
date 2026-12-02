@@ -15,7 +15,7 @@ const line = (id: string, date: string, amount: number, cardId: string | null = 
   id, date, category: 'meeting', payee: 'テスト', memo: '', amount, taxCategory: 'standard10', invoiceNumber: null, receiptIds: [], cardId,
 })
 const expense = (id: string, lines: ExpenseLine[], status: Expense['status'] = 'pending'): Expense => ({
-  id, companyId: 'c', applicantId: 'e1', title: 't', lines, tripId: null, journalExportedAt: null, status, route: [], currentStep: 0, history: [], createdAt: '', updatedAt: '',
+  id, companyId: 'c', applicantId: 'e1', title: 't', lines, tripId: null, journalExportedAt: null, revisions: [], status, route: [], currentStep: 0, history: [], createdAt: '', updatedAt: '',
 })
 
 describe('CSV', () => {

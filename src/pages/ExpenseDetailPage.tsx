@@ -12,6 +12,7 @@ import { useFiles } from '@/components/receipt-file'
 import { dateTime, yen, ymd } from '@/components/format'
 import { Button, Card, Notice, StatusBadge } from '@/components/ui'
 import { buildRoute, isEditable, isMyTurn, isSelfCheck } from '@/domain/approval'
+import { wasEverSubmitted } from '@/domain/ebook'
 import { APPROVAL_STEP_LABEL, categoryOf, expenseDeduction, expenseTotal, HISTORY_ACTION_LABEL, type ExpenseLine } from '@/domain/expense'
 import { deductionLabel, TAX_CATEGORY_LABEL, type Deduction } from '@/domain/invoice'
 import { cardLabel, type CorporateCard } from '@/domain/card'
@@ -118,7 +119,7 @@ export default function ExpenseDetailPage() {
         <div className="flex flex-wrap gap-2">
           {isEditable(x) && <Link to={`/expenses/${x.id}/edit`} className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50">直す</Link>}
           {isEditable(x) && <Button disabled={busy} onClick={() => void run(() => submitExpense(x.id), '申請しました')}>申請する</Button>}
-          {x.status === 'draft' && <Button variant="danger" disabled={busy} onClick={() => void remove()}>下書きを消す</Button>}
+          {x.status === 'draft' && !wasEverSubmitted(x) && <Button variant="danger" disabled={busy} onClick={() => void remove()}>下書きを消す</Button>}
           {x.status === 'pending' && <Button variant="secondary" disabled={busy} onClick={() => void run(() => withdrawExpense(x.id), '取り下げました(下書きに戻りました)')}>取り下げる</Button>}
         </div>
       )}

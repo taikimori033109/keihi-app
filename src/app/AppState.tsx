@@ -11,6 +11,7 @@ import type { Repository } from '@/data/repository'
 import { exportJson, importJson } from '@/data/transfer'
 import { approve, FlowError, isEditable, returnToApplicant, submit, withdraw } from '@/domain/approval'
 import { categoryOf, expenseReceiptIds, type Expense, type ExpenseInput } from '@/domain/expense'
+import { diffExpense, revisionFileIds, wasEverSubmitted } from '@/domain/ebook'
 import { canStartSettlement, settlementAutoLines, submitTrip, type Trip, type TripInput } from '@/domain/travel'
 import { autoMatch, foreignCardLines, matchableLines, newRowsOnly, parseCardCsv, type CardMatch, type CardTransaction } from '@/domain/card'
 import type { CompanySettings, Employee } from '@/domain/types'
@@ -37,7 +38,7 @@ interface AppState {
   /** 新しい明細の ID */
   newLineId(): string
   /** 添付ファイルを保存し、ID を返す(申請にはまだ付けない。下書きの保存で付く) */
-  addFile(file: Omit<StoredFile, 'id' | 'companyId'>): Promise<string>
+  addFile(file: Omit<StoredFile, 'id' | 'companyId' | 'addedAt'>): Promise<string>
   getFiles(ids: readonly string[]): Promise<StoredFile[]>
   /** 会社の設定を変える(管理者だけ) */
   updateSettings(settings: CompanySettings): Promise<void>
@@ -75,7 +76,8 @@ type Loaded = { data: AppData; session: Session; notice: string | null }
 
 /** どの申請からも使われていないファイルを消す(添付したあと保存せずに離れたときなど) */
 async function removeUnusedFiles(repo: Repository, data: AppData): Promise<void> {
-  const used = new Set(data.expenses.flatMap(expenseReceiptIds))
+  // 訂正の履歴に残っている(外した)領収書も、消さずに残す
+  const used = new Set(data.expenses.flatMap((x) => [...expenseReceiptIds(x), ...revisionFileIds(x)]))
   const unused = (await repo.allFiles()).filter((f) => !used.has(f.id)).map((f) => f.id)
   if (unused.length > 0) await repo.deleteFiles(unused)
 }
@@ -193,7 +195,7 @@ export function AppStateProvider({ repo, children }: { repo: Repository; childre
         if (id === null) {
           const created: Expense = {
             id: newId('x'), companyId: session.companyId, applicantId: me.id, title: input.title,
-            lines: input.lines.filter((l) => !categoryOf(l.category).isTravelAllowance), tripId: null, journalExportedAt: null,
+            lines: input.lines.filter((l) => !categoryOf(l.category).isTravelAllowance), tripId: null, journalExportedAt: null, revisions: [],
             status: 'draft', route: [], currentStep: 0, history: [], createdAt: now, updatedAt: now,
           }
           const nextData = { ...cur.data, expenses: [...cur.data.expenses, created] }
@@ -207,6 +209,12 @@ export function AppStateProvider({ repo, children }: { repo: Repository; childre
           if (!isEditable(x)) throw new FlowError('下書き・差し戻しの申請だけ直せます')
           // 日当・宿泊費の明細は旅費規程で決まるので、画面から来た値ではなく保存済みのものを残す
           const lines = [...x.lines.filter((l) => categoryOf(l.category).isTravelAllowance), ...input.lines.filter((l) => !categoryOf(l.category).isTravelAllowance)]
+          // 一度申請した申請の訂正は、履歴に残し、外した領収書の画像も消さない(電子帳簿保存法)
+          if (wasEverSubmitted(x)) {
+            const changes = diffExpense(x, { title: input.title, lines })
+            const revisions = changes.length > 0 ? [...x.revisions, { at: now, actorId: actor.id, changes }] : x.revisions
+            return { ...x, title: input.title, lines, revisions, updatedAt: now }
+          }
           const kept = new Set(expenseReceiptIds({ lines }))
           removed = expenseReceiptIds(x).filter((r) => !kept.has(r))
           return { ...x, title: input.title, lines, updatedAt: now }
@@ -225,6 +233,7 @@ export function AppStateProvider({ repo, children }: { repo: Repository; childre
         if (!cur) return
         const target = companyView(cur.data, cur.session.companyId).expenses.find((x) => x.id === id)
         if (!target || target.applicantId !== cur.session.employeeId || target.status !== 'draft') throw new FlowError('消せるのは自分の下書きだけです')
+        if (wasEverSubmitted(target)) throw new FlowError('一度申請した申請は消せません(電子帳簿保存法のため、記録として残します)')
         const nextData = {
           ...cur.data,
           expenses: cur.data.expenses.filter((x) => x.id !== id),
@@ -246,7 +255,7 @@ export function AppStateProvider({ repo, children }: { repo: Repository; childre
       newLineId: () => newId('l'),
       addFile: async (file) => {
         const id = newId('f')
-        await repo.putFile({ ...file, id, companyId: session.companyId })
+        await repo.putFile({ ...file, id, companyId: session.companyId, addedAt: new Date().toISOString() })
         return id
       },
       getFiles: async (ids) => (await repo.getFiles(ids)).filter((f) => f.companyId === session.companyId),
@@ -295,7 +304,7 @@ export function AppStateProvider({ repo, children }: { repo: Repository; childre
         const now = new Date().toISOString()
         const created: Expense = {
           id: newId('x'), companyId: trip.companyId, applicantId: actor.id, title: `出張精算: ${trip.destination}`,
-          lines: settlementAutoLines(trip, view.company.settings.travel, actor.travelGradeId, () => newId('l')), tripId: trip.id, journalExportedAt: null,
+          lines: settlementAutoLines(trip, view.company.settings.travel, actor.travelGradeId, () => newId('l')), tripId: trip.id, journalExportedAt: null, revisions: [],
           status: 'draft', route: [], currentStep: 0, history: [], createdAt: now, updatedAt: now,
         }
         const nextData = { ...cur.data, expenses: [...cur.data.expenses, created] }
@@ -355,7 +364,7 @@ export function AppStateProvider({ repo, children }: { repo: Repository; childre
             taxCategory: 'standard10' as const, invoiceNumber: null, receiptIds: [], cardId: t.cardId,
           }))
           const created: Expense = {
-            id: newId('x'), companyId: actor.companyId, applicantId: actor.id, title: '', lines, tripId: null, journalExportedAt: null,
+            id: newId('x'), companyId: actor.companyId, applicantId: actor.id, title: '', lines, tripId: null, journalExportedAt: null, revisions: [],
             status: 'draft', route: [], currentStep: 0, history: [], createdAt: now, updatedAt: now,
           }
           createdId = created.id

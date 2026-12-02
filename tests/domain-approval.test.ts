@@ -20,7 +20,7 @@ const line = (amount: number, over: Partial<ExpenseLine> = {}): ExpenseLine => (
 })
 
 const draft = (applicantId: string, amount = 3_000, over: Partial<Expense> = {}): Expense => ({
-  id: 'x-1', companyId: byId(applicantId).companyId, applicantId, title: '打ち合わせ', lines: [line(amount)], tripId: null, journalExportedAt: null,
+  id: 'x-1', companyId: byId(applicantId).companyId, applicantId, title: '打ち合わせ', lines: [line(amount)], tripId: null, journalExportedAt: null, revisions: [],
   status: 'draft', route: [], currentStep: 0, history: [],
   createdAt: now.toISOString(), updatedAt: now.toISOString(), ...over,
 })
